@@ -48,38 +48,87 @@ export interface SendResult {
   error?: string;
 }
 
-/** Transactional send via Gmail / Workspace SMTP (App Password). */
+/** Parse a concise human-readable error message from a failed Resend API response. */
+async function resendErrorDetail(res: Response): Promise<{ detail: string; rawBody: string }> {
+  const rawBody = await res.text().catch(() => '');
+  let detail = rawBody;
+  try {
+    const j = JSON.parse(rawBody);
+    detail = String(j?.message || j?.error?.message || j?.name || rawBody);
+  } catch {
+    /* not JSON — keep the raw text */
+  }
+  return {
+    detail: `Resend ${res.status}: ${detail.replace(/\s+/g, ' ').slice(0, 240)}`,
+    rawBody,
+  };
+}
+
+/** Transactional send via Gmail / Workspace SMTP, falling back to Resend HTTP API. */
 export async function sendTransactional(msg: {
   to: string;
   subject: string;
   html: string;
   text?: string;
 }): Promise<SendResult> {
+  const text = msg.text || htmlToText(msg.html);
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD;
-  if (!user || !pass) {
-    console.warn('[email] GMAIL_USER/GMAIL_APP_PASSWORD not set — skipping transactional email to', msg.to);
-    return { sent: false, skipped: true };
+  if (user && pass) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: 'smtp.gmail.com',
+        port: 465,
+        secure: true,
+        auth: { user, pass },
+      });
+      await transporter.sendMail({
+        from: EMAIL_FROM,
+        to: msg.to,
+        subject: msg.subject,
+        html: msg.html,
+        text,
+      });
+      return { sent: true };
+    } catch (e: any) {
+      console.error('[email] transactional send failed:', e?.message || e);
+      return { sent: false, error: e?.message || 'send failed' };
+    }
   }
-  try {
-    const transporter = nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      auth: { user, pass },
-    });
-    await transporter.sendMail({
-      from: EMAIL_FROM,
-      to: msg.to,
-      subject: msg.subject,
-      html: msg.html,
-      text: msg.text,
-    });
-    return { sent: true };
-  } catch (e: any) {
-    console.error('[email] transactional send failed:', e?.message || e);
-    return { sent: false, error: e?.message || 'send failed' };
+
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: EMAIL_FROM,
+          to: [msg.to],
+          subject: msg.subject,
+          html: msg.html,
+          text,
+        }),
+      });
+      if (res.ok) return { sent: true };
+      const { detail, rawBody } = await resendErrorDetail(res);
+      console.error('[email] resend transactional failed:', res.status, rawBody);
+      return { sent: false, error: detail };
+    } catch (e: any) {
+      console.error('[email] resend transactional error:', e?.message || e);
+      return { sent: false, error: `Resend unreachable: ${e?.message || e}` };
+    }
   }
+
+  console.warn('[email] no transactional transport configured (need GMAIL_USER + GMAIL_APP_PASSWORD, or RESEND_API_KEY)');
+  return {
+    sent: false,
+    skipped: true,
+    error: 'Email not configured. Set GMAIL_USER + GMAIL_APP_PASSWORD or RESEND_API_KEY.',
+  };
 }
 
 /** Compose + send the branded upgrade receipt. Never throws. */
@@ -190,16 +239,9 @@ export async function sendBulk(messages: BulkMessage[]): Promise<BulkResult> {
           sent += batch.length;
         } else {
           failed += batch.length;
-          const body = await res.text().catch(() => '');
-          let detail = body;
-          try {
-            const j = JSON.parse(body);
-            detail = String(j?.message || j?.error?.message || j?.name || body);
-          } catch {
-            /* not JSON — keep the raw text */
-          }
-          if (!firstError) firstError = `Resend ${res.status}: ${detail.replace(/\s+/g, ' ').slice(0, 240)}`;
-          console.error('[email] resend batch failed:', res.status, body);
+          const { detail, rawBody } = await resendErrorDetail(res);
+          if (!firstError) firstError = detail;
+          console.error('[email] resend batch failed:', res.status, rawBody);
         }
       } catch (e: any) {
         failed += batch.length;

@@ -2,30 +2,21 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import { sendTransactional } from '@/lib/email/send';
+import { collegeVerificationEmail } from '@/lib/email/templates';
 
 /**
  * POST /api/college-email/send
  *
- * Sends a verification link to the user's claimed college email using
- * Supabase Auth's email infrastructure (`admin.generateLink`), then stores
- * a hash of the token so the verify route can match it.
+ * Sends a verification link directly to the user's claimed college email via
+ * MECE's transactional email transport (`sendTransactional`, which uses Gmail
+ * SMTP or Resend), storing only the SHA-256 token hash in
+ * `college_email_verifications` so `/api/college-email/verify` can validate it.
  *
- * Flow:
- *   1. Auth check
- *   2. Generate random 32-byte token (raw stays only in the email URL)
- *   3. Hash the token (sha256), insert into college_email_verifications
- *      with 24h expiry
- *   4. Call Supabase admin.generateLink with type=magiclink — this triggers
- *      Supabase Auth to send an email using the SMTP configured in the
- *      Supabase dashboard (Auth → Email Templates → SMTP Settings). The
- *      redirectTo carries our own token + user id so the verify endpoint
- *      can finish the flow WITHOUT logging the user in as a new identity.
- *
- * Requires:
- *   - SUPABASE_SERVICE_ROLE_KEY set in env
- *   - SMTP configured in Supabase dashboard (default Supabase email works
- *     for testing; for production point it at Resend / SendGrid / etc.)
- *   - "Magic link" email template enabled in Supabase Auth settings
+ * IMPORTANT: We send this ourselves instead of calling Supabase
+ * `auth.admin.generateLink`, because `generateLink` only returns a link object
+ * without emailing it and silently creates a separate free `auth.users` row if
+ * the college email does not already exist in Supabase Auth.
  */
 export async function POST(req: Request) {
   try {
@@ -35,7 +26,8 @@ export async function POST(req: Request) {
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { email } = (await req.json().catch(() => ({}))) as { email?: string };
+    const body = (await req.json().catch(() => ({}))) as { email?: string };
+    const email = (body.email ?? '').trim();
     if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       return NextResponse.json({ error: 'Invalid email' }, { status: 400 });
     }
@@ -70,7 +62,7 @@ export async function POST(req: Request) {
     // Don't allow re-sending if already verified for this user with this email.
     const { data: existing } = await supabase
       .from('users')
-      .select('college_email, college_email_verified_at')
+      .select('name, full_name, college_email, college_email_verified_at')
       .eq('id', user.id)
       .maybeSingle();
     if (
@@ -97,12 +89,16 @@ export async function POST(req: Request) {
     // Drop any prior pending tokens for this user (one outstanding at a time).
     await admin.from('college_email_verifications').delete().eq('user_id', user.id);
 
-    const { error: insertErr } = await admin.from('college_email_verifications').insert({
-      user_id: user.id,
-      email,
-      token_hash: tokenHash,
-      expires_at: expiresAt,
-    });
+    const { data: insertedRow, error: insertErr } = await admin
+      .from('college_email_verifications')
+      .insert({
+        user_id: user.id,
+        email,
+        token_hash: tokenHash,
+        expires_at: expiresAt,
+      })
+      .select('id')
+      .single();
     if (insertErr) {
       return NextResponse.json(
         { error: `Could not store verification token: ${insertErr.message}` },
@@ -111,25 +107,32 @@ export async function POST(req: Request) {
     }
 
     // Build the verify URL we want the user to land on when they click the email.
-    const origin =
+    const origin = (
       req.headers.get('origin') ??
       process.env.NEXT_PUBLIC_SITE_URL ??
-      'http://localhost:3000';
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
     const verifyUrl = `${origin}/api/college-email/verify?token=${rawToken}&uid=${user.id}`;
 
-    // Use Supabase Auth's magiclink generator. This will trigger the email
-    // through the SMTP configured in the Supabase dashboard. The redirect
-    // carries our verifyUrl so when the user clicks, they go through our
-    // server route (which marks verified) rather than logging in.
-    const { error: linkErr } = await admin.auth.admin.generateLink({
-      type: 'magiclink',
-      email,
-      options: { redirectTo: verifyUrl },
+    const mail = collegeVerificationEmail({
+      name: existing?.full_name || existing?.name || user.user_metadata?.full_name || null,
+      collegeEmail: email,
+      verifyUrl,
     });
-    if (linkErr) {
+    const sendRes = await sendTransactional({
+      to: email,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+    });
+    if (!sendRes.sent) {
+      // Roll back the token so the 60s throttle does not block immediate retry.
+      if (insertedRow?.id) {
+        await admin.from('college_email_verifications').delete().eq('id', insertedRow.id);
+      }
       return NextResponse.json(
-        { error: `Email send failed: ${linkErr.message}` },
-        { status: 500 },
+        { error: `Email send failed: ${sendRes.error ?? 'transport unavailable'}` },
+        { status: sendRes.skipped ? 503 : 500 },
       );
     }
 

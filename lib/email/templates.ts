@@ -381,6 +381,45 @@ Start your first case: ${SITE_URL}/dashboard
   };
 }
 
+/** Transactional verification email for linking a student's official college email. */
+export function collegeVerificationEmail(d: {
+  name?: string | null;
+  collegeEmail: string;
+  verifyUrl: string;
+}): { subject: string; html: string; text: string } {
+  const firstName = d.name ? escapeHtml(d.name.split(' ')[0]) : null;
+  const greeting = firstName ? `Hi ${firstName},` : 'Hi there,';
+  const safeEmail = escapeHtml(d.collegeEmail);
+  const content = `
+    <p style="margin:0 0 14px;">${greeting}</p>
+    <p style="margin:0 0 14px;">Click the button below to verify <strong>${safeEmail}</strong> as your college email address on MECE. This link stays valid for 24 hours.</p>
+    <p style="margin:0;">If the button doesn&rsquo;t open, copy and paste this link into your browser:<br/>
+    <a href="${escapeHtml(d.verifyUrl)}" style="color:${RED};word-break:break-all;font-size:13px;">${escapeHtml(d.verifyUrl)}</a></p>`;
+  const html = baseEmailLayout({
+    preheader: 'Verify your college email address on MECE.',
+    heading: 'Verify your college email',
+    contentHtml: content,
+    cta: { label: 'Verify college email', url: d.verifyUrl },
+    footerNote:
+      'If you did not request this verification from your MECE profile, you can safely ignore this email.',
+  });
+  const text = `${d.name ? `Hi ${d.name.split(' ')[0]},` : 'Hi there,'}
+
+Click the link below to verify ${d.collegeEmail} as your college email address on MECE (valid for 24 hours):
+
+${d.verifyUrl}
+
+If you did not request this, you can safely ignore this email.
+
+- MECE · mece.in
+${statutoryIdentityLines().join('\n')}`;
+  return {
+    subject: 'Verify your college email on MECE',
+    html,
+    text,
+  };
+}
+
 export interface BroadcastData {
   heading: string;
   bodyHtml: string; // admin-authored
