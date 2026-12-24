@@ -184,6 +184,10 @@ export interface GeneratedBriefData {
   counter_arguments: string[];
   closing_lines: string[];
   created_at: string;
+  timeline?: { past: string; present: string; future: string } | null;
+  notable_voices?: { speaker: string; context: string; take: string }[];
+  further_reading?: { title: string; url: string; source: string; takeaway: string }[];
+  related_topics?: string[];
 }
 
 /** A row from the daily_schedule table — the pre-filled queue of daily cases/guesstimates. */

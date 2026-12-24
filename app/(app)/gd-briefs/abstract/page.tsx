@@ -49,6 +49,11 @@ import {
   Zap,
   FolderOpen,
   Map,
+  History,
+  Clock,
+  TrendingUp,
+  ExternalLink,
+  ArrowRight,
 } from 'lucide-react';
 
 interface LibraryItem {
@@ -94,6 +99,7 @@ export default function AbstractGdPage() {
   );
 
   const viewerRef = useRef<HTMLDivElement>(null);
+  const autoTopicRan = useRef(false);
   const readyKeys = useMemo(() => new Set(library.map((b) => b.topic_key)), [library]);
 
   useEffect(() => {
@@ -107,6 +113,16 @@ export default function AbstractGdPage() {
       } catch { /* progressive enhancement */ }
     })();
     return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    if (autoTopicRan.current || typeof window === 'undefined') return;
+    const param = new URLSearchParams(window.location.search).get('topic')?.trim();
+    if (!param) return;
+    autoTopicRan.current = true;
+    setTopic(param);
+    void generate(param);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function scrollToViewer() {
@@ -196,7 +212,7 @@ export default function AbstractGdPage() {
 
   const tabs: { id: BriefTab; label: string }[] = [
     { id: 'playbook', label: 'Playbook' },
-    { id: 'debate', label: 'Debate & Examples' },
+    { id: 'debate', label: 'Context, Voices & Debate' },
     { id: 'templates', label: 'Universal Templates' },
     { id: 'all', label: 'Full Page' },
   ];
@@ -471,12 +487,104 @@ export default function AbstractGdPage() {
                           ))}
                         </div>
                       </NotionCallout>
+
+                      {/* Related GD Topics — quick expansion from Playbook */}
+                      {brief.related_topics && brief.related_topics.length > 0 && (
+                        <RelatedTopicsBlock
+                          topics={brief.related_topics}
+                          loading={loading}
+                          onSelect={(t) => { setTopic(t); void generate(t); }}
+                        />
+                      )}
                     </div>
                   )}
 
-                  {/* TAB: DEBATE & EXAMPLES */}
+                  {/* TAB: CONTEXT, VOICES & DEBATE */}
                   {(activeTab === 'debate' || activeTab === 'all') && (
                     <div className={`space-y-8 ${activeTab === 'all' ? 'mt-10 pt-8 border-t border-border/70' : ''}`}>
+                      {(brief.timeline?.past || brief.timeline?.present || brief.timeline?.future) && (
+                        <section>
+                          <NotionHeading
+                            icon={History}
+                            title="Past · Present · Expected Future"
+                            subtitle="Walk in knowing where the debate came from, today's facts, and what happens next"
+                          />
+                          <div className="grid gap-3 md:grid-cols-3">
+                            {brief.timeline?.past && (
+                              <div className="rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                  <History className="h-3.5 w-3.5 text-primary" /> Past roots
+                                </p>
+                                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{brief.timeline.past}</p>
+                              </div>
+                            )}
+                            {brief.timeline?.present && (
+                              <div className="rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                  <Clock className="h-3.5 w-3.5 text-primary" /> Present stakes
+                                </p>
+                                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{brief.timeline.present}</p>
+                              </div>
+                            )}
+                            {brief.timeline?.future && (
+                              <div className="rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                  <TrendingUp className="h-3.5 w-3.5 text-primary" /> Expected future
+                                </p>
+                                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{brief.timeline.future}</p>
+                              </div>
+                            )}
+                          </div>
+                        </section>
+                      )}
+
+                      {brief.notable_voices && brief.notable_voices.length > 0 && (
+                        <section>
+                          <NotionHeading
+                            icon={BookOpen}
+                            title="Thinkers, philosophers & editorials"
+                            subtitle="Well-read viewpoints and notable voices to elevate your contribution"
+                          />
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {brief.notable_voices.map((v, i) => (
+                              <div key={i} className="rounded-lg border border-border/70 bg-muted/20 p-3.5">
+                                <p className="text-sm font-semibold text-foreground">{v.speaker}</p>
+                                {v.context && <p className="text-xs text-muted-foreground">{v.context}</p>}
+                                <p className="mt-2 text-sm leading-relaxed text-foreground/90">{v.take}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+
+                      {brief.further_reading && brief.further_reading.length > 0 && (
+                        <section>
+                          <NotionHeading
+                            icon={ExternalLink}
+                            title="Further reading — news, blogs & essays"
+                            subtitle="Verified external sources you can open and read directly"
+                          />
+                          <div className="space-y-2">
+                            {brief.further_reading.map((item, i) => (
+                              <a
+                                key={i}
+                                href={item.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-card/40 p-3.5 transition-colors hover:border-primary/40 hover:bg-muted/40"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">{item.source}</p>
+                                  <p className="mt-0.5 text-sm font-medium text-foreground">{item.title}</p>
+                                  {item.takeaway && <p className="mt-1 text-xs text-muted-foreground">{item.takeaway}</p>}
+                                </div>
+                                <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+                              </a>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+
                       {brief.perspectives && brief.perspectives.length > 0 && (
                         <section>
                           <NotionHeading icon={Newspaper} title="Editorial viewpoints" />
@@ -824,6 +932,40 @@ function FrameworkToggle({
         })}
       </div>
     </NotionToggle>
+  );
+}
+
+function RelatedTopicsBlock({
+  topics,
+  loading,
+  onSelect,
+}: {
+  topics: string[];
+  loading: boolean;
+  onSelect: (topic: string) => void;
+}) {
+  return (
+    <section>
+      <NotionHeading
+        icon={Compass}
+        title="Explore broader & related GD topics"
+        subtitle="Click any connected topic to generate a full playbook for it"
+      />
+      <div className="flex flex-wrap gap-2">
+        {topics.map((t, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={loading}
+            onClick={() => onSelect(t)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary disabled:opacity-50"
+          >
+            <span>{t}</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

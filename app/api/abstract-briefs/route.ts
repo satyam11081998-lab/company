@@ -35,6 +35,7 @@ export async function GET(request: Request) {
     const { data, error } = await svc
       .from('abstract_briefs')
       .select('topic_key, topic, created_at')
+      .not('topic_key', 'like', '__news__:%')
       .order('created_at', { ascending: false })
       .limit(200);
     if (error) {

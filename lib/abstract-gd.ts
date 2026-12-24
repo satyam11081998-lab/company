@@ -24,8 +24,35 @@ export interface AbstractFramework {
   dimensions: string[];
 }
 
+export interface GdTimeline {
+  past: string;
+  present: string;
+  future: string;
+}
+
+export interface GdNotableVoice {
+  speaker: string;
+  context: string;
+  take: string;
+}
+
+export interface GdReadingLink {
+  title: string;
+  url: string;
+  source: string;
+  takeaway: string;
+}
+
 export interface AbstractBrief {
   topic: string;
+  /** Past, present, and expected future trajectory grounded in research. */
+  timeline?: GdTimeline;
+  /** Thinkers, philosophers, economists, leaders, or editorials on this topic. */
+  notable_voices?: GdNotableVoice[];
+  /** Real verified article/blog/editorial links for deeper reading. */
+  further_reading?: GdReadingLink[];
+  /** Broader adjacent GD topics to explore next. */
+  related_topics?: string[];
   interpretations: string[];
   /** 3-4 ready-to-use multi-perspective frameworks tailored to this topic. */
   frameworks?: AbstractFramework[];

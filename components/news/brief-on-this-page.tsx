@@ -13,6 +13,9 @@ function buildToc(b: GeneratedBriefData) {
 
   sections.push({ id: 'brief-summary', text: 'Summary' });
 
+  if (b.timeline?.past || b.timeline?.present || b.timeline?.future) {
+    sections.push({ id: 'brief-timeline', text: 'Past · Present · Future' });
+  }
   if (b.likely_questions?.length > 0) {
     sections.push({ id: 'brief-likely-questions', text: 'Likely GD Questions' });
   }
@@ -22,6 +25,9 @@ function buildToc(b: GeneratedBriefData) {
   if (b.data_points?.length > 0) {
     sections.push({ id: 'brief-data-points', text: 'Data Points' });
   }
+  if (b.notable_voices && b.notable_voices.length > 0) {
+    sections.push({ id: 'brief-voices', text: 'Voices & Editorials' });
+  }
   if (b.opening_lines?.length > 0) {
     sections.push({ id: 'brief-opening-lines', text: 'Opening Lines' });
   }
@@ -30,6 +36,12 @@ function buildToc(b: GeneratedBriefData) {
   }
   if (b.closing_lines?.length > 0) {
     sections.push({ id: 'brief-closing-lines', text: 'Closing Lines' });
+  }
+  if (b.further_reading && b.further_reading.length > 0) {
+    sections.push({ id: 'brief-reading', text: 'Further Reading' });
+  }
+  if (b.related_topics && b.related_topics.length > 0) {
+    sections.push({ id: 'brief-related-topics', text: 'Related GD Topics' });
   }
 
   return sections;
