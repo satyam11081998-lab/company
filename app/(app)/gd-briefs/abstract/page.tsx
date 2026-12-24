@@ -12,15 +12,27 @@ import {
   type AbstractBrief, type AbstractFramework, type AbstractPerspective,
 } from '@/lib/abstract-gd';
 import {
-  Brain, Sparkles, Lightbulb, Compass, Scale, Quote, AlertTriangle,
-  Loader2, ArrowLeft, Lock, ListChecks, Check, ChevronDown, Library, Newspaper,
-  Layers, MessageSquare,
+  Brain, Sparkles, Lightbulb, Compass, Quote, AlertTriangle,
+  Loader2, ArrowLeft, Lock, Check, ChevronDown, Library, Newspaper,
+  Layers, MessageSquare, ThumbsUp, ThumbsDown, Mic, Flag, Route,
 } from 'lucide-react';
 
 interface LibraryItem {
   topic_key: string;
   topic: string;
   created_at: string;
+}
+
+type BriefTab = 'playbook' | 'frameworks' | 'debate' | 'all';
+
+/** Split a leading `[Tag] ...` or `Tag: ...` prefix into a pill label + clean body. */
+function splitLabel(raw: string): { label: string | null; body: string } {
+  const s = (raw || '').trim();
+  const bracket = s.match(/^\[([^\]]{2,42})\]\s*(.+)$/);
+  if (bracket) return { label: bracket[1].trim(), body: bracket[2].trim() };
+  const colon = s.match(/^([^:]{2,42}):\s+(.+)$/);
+  if (colon) return { label: colon[1].trim(), body: colon[2].trim() };
+  return { label: null, body: s };
 }
 
 export default function AbstractGdPage() {
@@ -30,6 +42,7 @@ export default function AbstractGdPage() {
 
   const [topic, setTopic] = useState('');
   const [brief, setBrief] = useState<AbstractBrief | null>(null);
+  const [activeTab, setActiveTab] = useState<BriefTab>('playbook');
   const [loading, setLoading] = useState(false);
   const [loadingTopic, setLoadingTopic] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +52,7 @@ export default function AbstractGdPage() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [libOpenMobile, setLibOpenMobile] = useState(false);
 
-  // Topic-bank categories: collapsed by default (first one open) — kills the
-  // mobile clutter and makes the page scannable.
+  // Topic-bank categories: collapsed by default (first one open).
   const [openCats, setOpenCats] = useState<Record<string, boolean>>(
     () => (TOPIC_CATEGORIES[0] ? { [TOPIC_CATEGORIES[0].category]: true } : {}),
   );
@@ -62,8 +74,6 @@ export default function AbstractGdPage() {
   }, []);
 
   function scrollToViewer() {
-    // The brief renders directly under the generator — scroll THERE, not to the
-    // page top (the old behaviour that made results invisible below the fold).
     requestAnimationFrame(() => viewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
@@ -75,6 +85,7 @@ export default function AbstractGdPage() {
     setError(null);
     setBrief(null);
     setActiveKey(key);
+    setActiveTab('playbook');
     scrollToViewer();
     try {
       const res = await fetch(`/api/abstract-briefs?key=${encodeURIComponent(key)}`, { cache: 'no-store' });
@@ -95,7 +106,6 @@ export default function AbstractGdPage() {
     if (locked) { router.push('/upgrade'); return; }
 
     const key = topicKey(clean);
-    // Already in the shared library? Open it instead of re-billing tokens.
     if (readyKeys.has(key)) {
       const item = library.find((b) => b.topic_key === key);
       await openFromLibrary(key, item?.topic ?? clean);
@@ -107,13 +117,13 @@ export default function AbstractGdPage() {
     setError(null);
     setBrief(null);
     setActiveKey(key);
+    setActiveTab('playbook');
     scrollToViewer();
     try {
       const supabase = createClient();
       const { data: { session } } = await supabase.auth.getSession();
       const data = await generateAbstractBrief(clean, session?.access_token);
       setBrief(data);
-      // It's now cached for everyone — add to the library optimistically.
       setLibrary((prev) => prev.some((b) => b.topic_key === key)
         ? prev
         : [{ topic_key: key, topic: data.topic || clean, created_at: new Date().toISOString() }, ...prev]);
@@ -148,6 +158,15 @@ export default function AbstractGdPage() {
       )}
     </nav>
   );
+
+  const tabs: { id: BriefTab; label: string; badge?: number }[] = brief
+    ? [
+        { id: 'playbook', label: 'Room Playbook' },
+        { id: 'frameworks', label: 'Frameworks', badge: brief.frameworks?.length || brief.lenses.length },
+        { id: 'debate', label: 'Both Sides & Examples' },
+        { id: 'all', label: 'Full View' },
+      ]
+    : [];
 
   return (
     <div className="min-h-screen bg-muted">
@@ -225,7 +244,7 @@ export default function AbstractGdPage() {
               </p>
             </Card>
 
-            {/* ── THE VIEWER — always right here, directly under the generator ── */}
+            {/* ── THE VIEWER ── */}
             <div ref={viewerRef} className="scroll-mt-24">
               {loading && (
                 <Card className="mt-4 border-border bg-card p-6 shadow-sm">
@@ -233,7 +252,7 @@ export default function AbstractGdPage() {
                     <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
                     <div>
                       <p className="text-sm font-semibold text-foreground">Preparing &ldquo;{loadingTopic}&rdquo;</p>
-                      <p className="text-xs text-muted-foreground">Your brief will appear right here — 5–15 s for a fresh topic, instant for cached ones.</p>
+                      <p className="text-xs text-muted-foreground">Building your OpenAI GD playbook — frameworks, openings, entry tactics, and closings (~8–15 s).</p>
                     </div>
                   </div>
                   <div className="mt-4 space-y-2">
@@ -252,59 +271,288 @@ export default function AbstractGdPage() {
               )}
 
               {brief && !loading && (
-                <div className="mt-5 space-y-4 sm:space-y-5">
-                  <h2 className="text-xl font-bold text-foreground sm:text-2xl">&ldquo;{brief.topic}&rdquo;</h2>
-
-                  {brief.perspectives && brief.perspectives.length > 0 && (
-                    <section>
-                      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
-                        <Newspaper className="h-4 w-4 text-primary" /> How the editorials would argue it
-                      </h3>
-                      <div className="grid gap-4 md:grid-cols-2">
-                        {brief.perspectives.map((p, i) => <PerspectiveCard key={i} p={p} />)}
+                <div className="mt-5 space-y-5">
+                  {/* Topic banner + View Tabs */}
+                  <div className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-primary">GD Playbook</span>
+                        <h2 className="mt-0.5 text-xl font-bold text-foreground sm:text-2xl">&ldquo;{brief.topic}&rdquo;</h2>
                       </div>
-                    </section>
-                  )}
+                    </div>
 
-                  <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-                    <BriefBlock icon={Quote} title="How to open the GD" items={brief.opening_lines} />
-                    <BriefBlock icon={Quote} title="How to close with synthesis" items={brief.closing_lines} />
+                    <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-3">
+                      {tabs.map((tab) => {
+                        const active = activeTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              active
+                                ? 'bg-primary text-primary-foreground shadow-sm'
+                                : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
+                            }`}
+                          >
+                            {tab.label}
+                            {tab.badge ? (
+                              <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                                active ? 'bg-white/20 text-white' : 'bg-background text-foreground/80'
+                              }`}>
+                                {tab.badge}
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {brief.entry_tactics && brief.entry_tactics.length > 0 && (
-                    <BriefBlock
-                      icon={MessageSquare}
-                      title="How to enter mid-GD without stopping"
-                      items={brief.entry_tactics}
-                    />
-                  )}
-
-                  {brief.frameworks && brief.frameworks.length > 0 && (
-                    <section>
-                      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
-                        <Layers className="h-4 w-4 text-primary" /> 3–4 thinking frameworks to carry into the room
-                      </h3>
+                  {/* TAB 1: ROOM PLAYBOOK — Open, Close, Enter without stopping, Flow */}
+                  {(activeTab === 'playbook' || activeTab === 'all') && (
+                    <div className="space-y-5">
                       <div className="grid gap-4 md:grid-cols-2">
-                        {brief.frameworks.map((fw, i) => <FrameworkCard key={i} fw={fw} />)}
+                        <ScriptCards
+                          icon={Mic}
+                          accent="primary"
+                          title="How to open the GD"
+                          subtitle="Pick one frame to lead in the first 30 seconds"
+                          items={brief.opening_lines}
+                          fallbackPrefix="Open"
+                        />
+                        <ScriptCards
+                          icon={Flag}
+                          accent="emerald"
+                          title="How to close with synthesis"
+                          subtitle="Name both sides + the core trade-off"
+                          items={brief.closing_lines}
+                          fallbackPrefix="Close"
+                        />
                       </div>
-                    </section>
+
+                      {brief.entry_tactics && brief.entry_tactics.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <div className="mb-3 flex items-center gap-2">
+                            <MessageSquare className="h-4 w-4 text-primary" />
+                            <div>
+                              <h3 className="text-base font-semibold text-foreground">How to enter mid-GD without stopping</h3>
+                              <p className="text-xs text-muted-foreground">Ready bridges for noisy, stuck, or fast-moving discussions</p>
+                            </div>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {brief.entry_tactics.map((tactic, i) => {
+                              const { label, body } = splitLabel(tactic);
+                              return (
+                                <div key={i} className="rounded-lg border border-border/80 bg-muted/40 p-3.5">
+                                  <span className="inline-block rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+                                    {label ?? `Scenario ${i + 1}`}
+                                  </span>
+                                  <p className="mt-2 text-sm leading-relaxed text-foreground">&ldquo;{body}&rdquo;</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      )}
+
+                      {brief.sample_structure.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <div className="mb-4 flex items-center gap-2">
+                            <Route className="h-4 w-4 text-primary" />
+                            <div>
+                              <h3 className="text-base font-semibold text-foreground">10-minute room flow</h3>
+                              <p className="text-xs text-muted-foreground">Step-by-step sequence from opening frame to final synthesis</p>
+                            </div>
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {brief.sample_structure.map((step, i) => {
+                              const { label, body } = splitLabel(step);
+                              return (
+                                <div key={i} className="relative rounded-lg border border-border bg-background/60 p-3.5">
+                                  <div className="flex items-center gap-2">
+                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                                      {i + 1}
+                                    </span>
+                                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                      {label ?? `Step ${i + 1}`}
+                                    </span>
+                                  </div>
+                                  <p className="mt-2 text-sm leading-snug text-foreground">{body}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      )}
+                    </div>
                   )}
 
-                  <BriefBlock icon={Compass} title="Interpretations — pick your door" items={brief.interpretations} />
-                  <BriefBlock icon={Lightbulb} title="Idea pool (brainstorm wide first)" items={brief.idea_pool} />
-                  <BriefBlock icon={ListChecks} title="Quick lenses" items={brief.lenses} />
-                  <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-                    <BriefBlock icon={Scale} title="Strongest points — one side" items={brief.balanced_for} />
-                    <BriefBlock icon={Scale} title="Strongest points — other side" items={brief.balanced_against} />
-                  </div>
-                  <BriefBlock icon={Quote} title="Analogies & examples to cite" items={brief.analogies} />
-                  <BriefBlock icon={ListChecks} title="A model structure" items={brief.sample_structure} ordered />
-                  <BriefBlock icon={AlertTriangle} title="Pitfalls to avoid" items={brief.pitfalls} />
+                  {/* TAB 2: FRAMEWORKS & QUICK ANGLES */}
+                  {(activeTab === 'frameworks' || activeTab === 'all') && (
+                    <div className="space-y-5">
+                      {brief.frameworks && brief.frameworks.length > 0 && (
+                        <section>
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                              <Layers className="h-4 w-4 text-primary" /> Thinking frameworks to carry into the room
+                            </h3>
+                            <span className="text-xs text-muted-foreground">Customer · Company · Industry · Time · Ethics</span>
+                          </div>
+                          <div className="grid gap-4 md:grid-cols-2">
+                            {brief.frameworks.map((fw, i) => <FrameworkCard key={i} fw={fw} index={i} />)}
+                          </div>
+                        </section>
+                      )}
+
+                      {brief.lenses.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                            <Compass className="h-4 w-4 text-primary" /> Quick one-line lenses
+                          </h3>
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            {brief.lenses.map((lens, i) => {
+                              const { label, body } = splitLabel(lens);
+                              return (
+                                <div key={i} className="rounded-lg border border-border/70 bg-muted/30 p-3">
+                                  {label && (
+                                    <span className="mb-1 inline-block rounded bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-foreground">
+                                      {label}
+                                    </span>
+                                  )}
+                                  <p className="text-sm leading-snug text-foreground">{body}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      )}
+
+                      {brief.idea_pool.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                            <Lightbulb className="h-4 w-4 text-primary" /> Fast brainstorm hooks
+                          </h3>
+                          <div className="flex flex-wrap gap-2">
+                            {brief.idea_pool.map((idea, i) => (
+                              <span
+                                key={i}
+                                className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs leading-snug text-foreground"
+                              >
+                                {idea}
+                              </span>
+                            ))}
+                          </div>
+                        </Card>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB 3: BOTH SIDES, INTERPRETATIONS, EXAMPLES & PITFALLS */}
+                  {(activeTab === 'debate' || activeTab === 'all') && (
+                    <div className="space-y-5">
+                      {brief.perspectives && brief.perspectives.length > 0 && (
+                        <section>
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                            <Newspaper className="h-4 w-4 text-primary" /> Editorial angles
+                          </h3>
+                          <div className="grid gap-4 md:grid-cols-2">
+                            {brief.perspectives.map((p, i) => <PerspectiveCard key={i} p={p} />)}
+                          </div>
+                        </section>
+                      )}
+
+                      {brief.interpretations.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                            <Compass className="h-4 w-4 text-primary" /> Interpretations — pick your framing door
+                          </h3>
+                          <div className="grid gap-3 md:grid-cols-3">
+                            {brief.interpretations.map((interp, i) => {
+                              const { label, body } = splitLabel(interp);
+                              return (
+                                <div key={i} className="rounded-lg border border-border bg-muted/30 p-3.5">
+                                  <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                                    {label ?? `Door ${i + 1}`}
+                                  </span>
+                                  <p className="mt-1.5 text-sm leading-relaxed text-foreground">{body}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      )}
+
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Card className="border-emerald-500/30 bg-emerald-500/5 p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-emerald-600 dark:text-emerald-400">
+                            <ThumbsUp className="h-4 w-4" /> Case for / supportive arguments
+                          </h3>
+                          <div className="space-y-2.5">
+                            {brief.balanced_for.map((pt, i) => (
+                              <div key={i} className="rounded-lg border border-emerald-500/20 bg-card/70 p-3 text-sm leading-snug text-foreground">
+                                {pt}
+                              </div>
+                            ))}
+                          </div>
+                        </Card>
+
+                        <Card className="border-rose-500/30 bg-rose-500/5 p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-rose-600 dark:text-rose-400">
+                            <ThumbsDown className="h-4 w-4" /> Counter-case / critical risks
+                          </h3>
+                          <div className="space-y-2.5">
+                            {brief.balanced_against.map((pt, i) => (
+                              <div key={i} className="rounded-lg border border-rose-500/20 bg-card/70 p-3 text-sm leading-snug text-foreground">
+                                {pt}
+                              </div>
+                            ))}
+                          </div>
+                        </Card>
+                      </div>
+
+                      {brief.analogies.length > 0 && (
+                        <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                            <Quote className="h-4 w-4 text-primary" /> Real examples &amp; analogies to cite
+                          </h3>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {brief.analogies.map((ex, i) => {
+                              const { label, body } = splitLabel(ex);
+                              return (
+                                <div key={i} className="rounded-lg border-l-2 border-primary bg-muted/40 p-3.5">
+                                  {label && (
+                                    <p className="mb-1 text-xs font-bold uppercase tracking-wide text-primary">{label}</p>
+                                  )}
+                                  <p className="text-sm leading-relaxed text-foreground">{body}</p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </Card>
+                      )}
+
+                      {brief.pitfalls.length > 0 && (
+                        <Card className="border-amber-500/30 bg-amber-500/5 p-4 shadow-sm sm:p-5">
+                          <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-amber-600 dark:text-amber-400">
+                            <AlertTriangle className="h-4 w-4" /> Pitfalls to avoid
+                          </h3>
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            {brief.pitfalls.map((pit, i) => (
+                              <div key={i} className="rounded-lg border border-amber-500/20 bg-card/70 p-3 text-sm leading-snug text-foreground">
+                                {pit}
+                              </div>
+                            ))}
+                          </div>
+                        </Card>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Topic bank — collapsible categories (first open, rest collapsed) */}
+            {/* Topic bank — collapsible categories */}
             <Card className="mt-6 border-border bg-card p-4 shadow-sm sm:p-5">
               <h2 className="mb-3 text-base font-semibold text-foreground sm:text-lg">Topic bank</h2>
               <div className="space-y-2">
@@ -373,22 +621,88 @@ export default function AbstractGdPage() {
   );
 }
 
-function FrameworkCard({ fw }: { fw: AbstractFramework }) {
+function ScriptCards({
+  icon: Icon,
+  accent,
+  title,
+  subtitle,
+  items,
+  fallbackPrefix,
+}: {
+  icon: React.FC<{ className?: string }>;
+  accent: 'primary' | 'emerald';
+  title: string;
+  subtitle: string;
+  items: string[];
+  fallbackPrefix: string;
+}) {
+  if (!items || items.length === 0) return null;
+  const borderClass = accent === 'emerald' ? 'border-l-emerald-500 bg-emerald-500/5' : 'border-l-primary bg-primary/5';
+  const badgeClass =
+    accent === 'emerald'
+      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+      : 'bg-primary/15 text-primary';
+
   return (
     <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
-      <p className="text-sm font-bold text-foreground">{fw.name}</p>
+      <div className="mb-3 flex items-center gap-2">
+        <Icon className={`h-4 w-4 shrink-0 ${accent === 'emerald' ? 'text-emerald-500' : 'text-primary'}`} />
+        <div>
+          <h3 className="text-base font-semibold text-foreground">{title}</h3>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
+        </div>
+      </div>
+      <div className="space-y-3">
+        {items.map((raw, i) => {
+          const { label, body } = splitLabel(raw);
+          return (
+            <div key={i} className={`rounded-r-lg border-l-2 p-3 ${borderClass}`}>
+              <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badgeClass}`}>
+                {label ?? `${fallbackPrefix} ${i + 1}`}
+              </span>
+              <p className="mt-1.5 text-sm leading-relaxed text-foreground">&ldquo;{body}&rdquo;</p>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+function FrameworkCard({ fw, index }: { fw: AbstractFramework; index: number }) {
+  return (
+    <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
+            Framework {index + 1}
+          </span>
+          <h4 className="mt-0.5 text-sm font-bold text-foreground">{fw.name}</h4>
+        </div>
+      </div>
       {fw.when_to_use && (
         <p className="mt-1 text-xs italic text-muted-foreground">{fw.when_to_use}</p>
       )}
       {fw.dimensions && fw.dimensions.length > 0 && (
-        <ul className="mt-3 space-y-2 border-t border-border pt-3 text-sm leading-relaxed text-foreground">
-          {fw.dimensions.map((d, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />
-              <span>{d}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-3 space-y-2 border-t border-border pt-3">
+          {fw.dimensions.map((raw, i) => {
+            const { label, body } = splitLabel(raw);
+            return (
+              <div key={i} className="rounded-md bg-muted/40 px-3 py-2 text-sm leading-snug text-foreground">
+                {label ? (
+                  <>
+                    <span className="mr-1.5 inline-block rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                      {label}
+                    </span>
+                    <span>{body}</span>
+                  </>
+                ) : (
+                  <span>{body}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
     </Card>
   );
@@ -406,38 +720,6 @@ function PerspectiveCard({ p }: { p: AbstractPerspective }) {
             <li key={i} className="flex gap-2 text-xs text-muted-foreground">
               <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-primary/60" />
               <span>{d}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function BriefBlock({
-  icon: Icon, title, items, ordered = false,
-}: {
-  icon: React.FC<{ className?: string }>;
-  title: string;
-  items: string[];
-  ordered?: boolean;
-}) {
-  if (!items || items.length === 0) return null;
-  return (
-    <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
-      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
-        <Icon className="h-4 w-4 shrink-0 text-primary" /> {title}
-      </h3>
-      {ordered ? (
-        <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-foreground">
-          {items.map((it, i) => <li key={i}>{it}</li>)}
-        </ol>
-      ) : (
-        <ul className="space-y-2 text-sm leading-relaxed text-foreground">
-          {items.map((it, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />
-              <span>{it}</span>
             </li>
           ))}
         </ul>
