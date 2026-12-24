@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { fetchBrief, generateBrief } from '@/lib/api';
 import type { GeneratedBriefData } from '@/lib/types';
-import { ArrowLeft, ArrowRight, ExternalLink, AlertCircle, Loader2, MessageSquare, Lightbulb, BarChart3, Quote, AlertTriangle, CheckCircle2, Lock, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ExternalLink, AlertCircle, Loader2, MessageSquare, Lightbulb, BarChart3, Quote, AlertTriangle, CheckCircle2, Lock, Star, History, Clock, TrendingUp, BookOpen, Compass } from 'lucide-react';
 import { useUser } from '@/components/user-context';
 import { useTrackAction } from '@/hooks/use-track-action';
 import { AddToCheatSheetButton } from '@/components/cheat-sheet/add-to-cheat-sheet-button';
@@ -246,6 +246,41 @@ function BriefContent(props: { brief: GeneratedBriefData; freeUnlocked?: boolean
         <p className="mt-3 text-body leading-relaxed text-foreground/90">{b.summary}</p>
       </Card>
 
+      {/* Past · Present · Expected Future */}
+      {(b.timeline?.past || b.timeline?.present || b.timeline?.future) ? (
+        <Card id="brief-timeline" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '90ms' }}>
+          <SectionHeading icon={<History className="h-4 w-4" />}>
+            Past · Present · Expected Future
+          </SectionHeading>
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {b.timeline?.past ? (
+              <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <History className="h-3.5 w-3.5 text-primary" /> Past roots
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{b.timeline.past}</p>
+              </div>
+            ) : null}
+            {b.timeline?.present ? (
+              <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5 text-primary" /> Present stakes
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{b.timeline.present}</p>
+              </div>
+            ) : null}
+            {b.timeline?.future ? (
+              <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <TrendingUp className="h-3.5 w-3.5 text-primary" /> Expected future
+                </p>
+                <p className="mt-1.5 text-sm leading-relaxed text-foreground/90">{b.timeline.future}</p>
+              </div>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+
       {/* Likely Questions */}
       {b.likely_questions.length > 0 ? (
         <Card id="brief-likely-questions" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '120ms' }}>
@@ -365,6 +400,78 @@ function BriefContent(props: { brief: GeneratedBriefData; freeUnlocked?: boolean
               </li>
             ))}
           </ul>
+        </Card>
+      ) : null}
+
+      {/* Notable Voices & Editorials */}
+      {b.notable_voices && b.notable_voices.length > 0 ? (
+        <Card id="brief-voices" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '450ms' }}>
+          <SectionHeading icon={<BookOpen className="h-4 w-4" />}>
+            Voices, thinkers &amp; editorials
+          </SectionHeading>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {b.notable_voices.map((v, i) => (
+              <div key={i} className="rounded-lg border border-border bg-muted/25 p-3.5">
+                <p className="text-sm font-semibold text-foreground">{v.speaker}</p>
+                {v.context ? <p className="text-xs text-muted-foreground">{v.context}</p> : null}
+                <p className="mt-2 text-sm leading-relaxed text-foreground/90">{v.take}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {/* Further Reading — Verified Articles, Blogs & Reports */}
+      {b.further_reading && b.further_reading.length > 0 ? (
+        <Card id="brief-reading" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '480ms' }}>
+          <SectionHeading icon={<ExternalLink className="h-4 w-4" />}>
+            Further reading — articles, blogs &amp; news
+          </SectionHeading>
+          <p className="text-small text-muted-foreground mt-1">
+            Open verified sources to build deeper context before the discussion
+          </p>
+          <div className="mt-4 space-y-2.5">
+            {b.further_reading.map((item, i) => (
+              <a
+                key={i}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3.5 transition-colors hover:border-primary/40 hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{item.source}</p>
+                  <p className="mt-0.5 text-sm font-medium text-foreground">{item.title}</p>
+                  {item.takeaway ? <p className="mt-1 text-xs text-muted-foreground">{item.takeaway}</p> : null}
+                </div>
+                <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              </a>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {/* Explore Related GD Topics */}
+      {b.related_topics && b.related_topics.length > 0 ? (
+        <Card id="brief-related-topics" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '510ms' }}>
+          <SectionHeading icon={<Compass className="h-4 w-4" />}>
+            Explore broader &amp; related GD topics
+          </SectionHeading>
+          <p className="text-small text-muted-foreground mt-1">
+            Click any related topic to generate a full GD playbook for it
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {b.related_topics.map((t, i) => (
+              <Link
+                key={i}
+                href={`/gd-briefs/abstract?topic=${encodeURIComponent(t)}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+              >
+                <span>{t}</span>
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            ))}
+          </div>
         </Card>
       ) : null}
     </article>
