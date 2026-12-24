@@ -15,6 +15,14 @@ export const dynamic = 'force-dynamic';
  * GET ?key=<k>   → { topic, brief }                                (Lite/Pro only —
  *                  viewing a brief is tier-gated, same rule as news GD briefs)
  */
+function isMissingTable(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === 'PGRST205' ||
+    String(error.message || '').includes('Could not find the table')
+  );
+}
+
 export async function GET(request: Request) {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -29,7 +37,10 @@ export async function GET(request: Request) {
       .select('topic_key, topic, created_at')
       .order('created_at', { ascending: false })
       .limit(200);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      if (isMissingTable(error)) return NextResponse.json({ briefs: [] });
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     return NextResponse.json({ briefs: data ?? [] });
   }
 
@@ -47,7 +58,10 @@ export async function GET(request: Request) {
     .select('topic, brief')
     .eq('topic_key', key)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    if (isMissingTable(error)) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   if (!data) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
 
   return NextResponse.json({ topic: data.topic, brief: data.brief });

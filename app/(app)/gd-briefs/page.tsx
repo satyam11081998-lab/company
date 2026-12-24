@@ -15,6 +15,7 @@ export default function GdBriefsPage() {
   const [headlines, setHeadlines] = useState<NewsHeadline[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [genError, setGenError] = useState<string | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const { user, hasTierAccess } = useUser();
@@ -79,6 +80,7 @@ export default function GdBriefsPage() {
       router.push('/gd-briefs/' + h.id);
       return;
     }
+    setGenError(null);
     setGeneratingId(h.id);
     try {
       const supabase = createClient();
@@ -87,7 +89,7 @@ export default function GdBriefsPage() {
       if (locked) setUnlockedId(h.id); // credit consumed (backend recorded it)
       router.push('/gd-briefs/' + h.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not generate brief');
+      setGenError(err instanceof Error ? err.message : 'Could not generate brief');
       setGeneratingId(null);
     }
   }
@@ -189,6 +191,21 @@ export default function GdBriefsPage() {
           </div>
         ) : (
           <div className="space-y-6">
+            {genError ? (
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-small text-destructive">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{genError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGenError(null)}
+                  className="shrink-0 text-xs font-medium underline hover:opacity-80"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             {star ? (
               <StarHeadlineCard
                 headline={star}
