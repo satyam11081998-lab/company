@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
 import { useUser } from '@/components/user-context';
+import { createClient } from '@/lib/supabase/client';
 import { generateAbstractBrief } from '@/lib/api';
 import {
   ABSTRACT_PRIMER,
@@ -21,8 +21,34 @@ import {
   type GdSpeechTemplate,
 } from '@/lib/abstract-gd';
 import {
-  Brain, Sparkles, AlertTriangle, Loader2, ArrowLeft, Lock, Check,
-  ChevronDown, ChevronRight, Library, Copy, Star, BookOpen,
+  Brain,
+  Sparkles,
+  AlertTriangle,
+  Loader2,
+  ArrowLeft,
+  Lock,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Library,
+  Copy,
+  Star,
+  BookOpen,
+  FileText,
+  Mic,
+  MessageSquare,
+  Layers,
+  Route,
+  Flag,
+  Lightbulb,
+  Newspaper,
+  Compass,
+  Scale,
+  Quote,
+  Search,
+  Zap,
+  FolderOpen,
+  Map,
 } from 'lucide-react';
 
 interface LibraryItem {
@@ -32,6 +58,7 @@ interface LibraryItem {
 }
 
 type BriefTab = 'playbook' | 'debate' | 'templates' | 'all';
+type IconComp = React.FC<{ className?: string }>;
 
 /** Split a leading `[Tag] ...` or `Tag: ...` prefix into a label + body. */
 function splitLabel(raw: string): { label: string | null; body: string } {
@@ -159,7 +186,7 @@ export default function AbstractGdPage() {
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
             }`}
           >
-            <span className="mt-0.5 shrink-0 text-xs">📄</span>
+            <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/70" />
             <span className="line-clamp-2">{b.topic}</span>
           </button>
         ))
@@ -170,7 +197,7 @@ export default function AbstractGdPage() {
   const tabs: { id: BriefTab; label: string }[] = [
     { id: 'playbook', label: 'Playbook' },
     { id: 'debate', label: 'Debate & Examples' },
-    { id: 'templates', label: 'Universal Templates ⭐' },
+    { id: 'templates', label: 'Universal Templates' },
     { id: 'all', label: 'Full Page' },
   ];
 
@@ -193,13 +220,13 @@ export default function AbstractGdPage() {
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" />
-              {showHandbookPreBrief ? 'Hide Universal GD Templates' : 'Universal GD Templates ⭐'}
+              {showHandbookPreBrief ? 'Hide Universal GD Templates' : 'Universal GD Templates'}
             </button>
           )}
         </div>
 
         <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
-          {/* Left Notion-style Page Tree */}
+          {/* Left Page Tree */}
           <aside className="hidden lg:block">
             <div className="sticky top-24 border-r border-border/60 pr-4">
               <p className="mb-2 flex items-center gap-1.5 px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -209,7 +236,7 @@ export default function AbstractGdPage() {
             </div>
           </aside>
 
-          {/* Main Notion Document Column */}
+          {/* Main Document Column */}
           <div className="min-w-0 max-w-4xl">
             {/* Mobile Pages Drawer */}
             <div className="mb-4 lg:hidden">
@@ -234,7 +261,7 @@ export default function AbstractGdPage() {
                 <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">GD Topics</h1>
               </div>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Generate a structured Notion-style GD playbook for any abstract, business, HR, or internal topic not in the daily news.
+                Generate a structured GD playbook for any abstract, business, HR, or internal topic not in the daily news.
                 {locked && ' Method & templates are free; brief generation requires Lite/Pro.'}
               </p>
 
@@ -255,8 +282,9 @@ export default function AbstractGdPage() {
                   {loading ? 'Generating…' : 'Generate'}
                 </button>
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                Cached topics (✓) open instantly without using AI credits.
+              <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground">
+                <Check className="h-3.5 w-3.5 text-primary" />
+                Cached topics open instantly without using AI credits.
               </p>
             </div>
 
@@ -275,7 +303,7 @@ export default function AbstractGdPage() {
                     <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
                     <div>
                       <p className="text-sm font-semibold text-foreground">Writing playbook for &ldquo;{loadingTopic}&rdquo;…</p>
-                      <p className="text-xs text-muted-foreground">Generating openings, mid-GD entry moves, multiple frameworks, and closings (~8–15 s).</p>
+                      <p className="text-xs text-muted-foreground">Generating openings, mid-GD entry moves, frameworks, and closings (~8–15 s).</p>
                     </div>
                   </div>
                   <div className="mt-4 space-y-2.5">
@@ -295,7 +323,7 @@ export default function AbstractGdPage() {
 
               {brief && !loading && (
                 <article className="py-6">
-                  {/* Notion Page Header + Tab Strip */}
+                  {/* Page Header + Tab Strip */}
                   <div className="mb-6">
                     <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Topic Playbook</div>
                     <h2 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -310,13 +338,14 @@ export default function AbstractGdPage() {
                             key={tab.id}
                             type="button"
                             onClick={() => setActiveTab(tab.id)}
-                            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${
+                            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors sm:text-sm ${
                               active
                                 ? 'border-primary text-foreground'
                                 : 'border-transparent text-muted-foreground hover:text-foreground'
                             }`}
                           >
-                            {tab.label}
+                            {tab.id === 'templates' && <Star className="h-3.5 w-3.5 text-primary" />}
+                            <span>{tab.label}</span>
                           </button>
                         );
                       })}
@@ -329,8 +358,8 @@ export default function AbstractGdPage() {
                       {/* 1. How to Open */}
                       {brief.opening_lines.length > 0 && (
                         <section>
-                          <NotionHeading icon="🎙️" title="How to open the GD" subtitle="Lead cleanly in the first 30 seconds" />
-                          <QuoteBlock text={brief.opening_lines[0]} label="Primary Opening" tone="primary" />
+                          <NotionHeading icon={Mic} title="How to open the GD" subtitle="Lead cleanly in the first 30 seconds" />
+                          <QuoteBlock text={brief.opening_lines[0]} label="Primary Opening" />
                           {brief.opening_lines.length > 1 && (
                             <div className="mt-2">
                               <NotionToggle title={`${brief.opening_lines.length - 1} alternative opening styles`}>
@@ -350,7 +379,7 @@ export default function AbstractGdPage() {
                       {brief.entry_tactics && brief.entry_tactics.length > 0 && (
                         <section>
                           <NotionHeading
-                            icon="🚪"
+                            icon={MessageSquare}
                             title="What if someone already started? (Enter without stopping)"
                             subtitle="Pick the exact move that fits the moment in the room"
                           />
@@ -372,11 +401,11 @@ export default function AbstractGdPage() {
                         </section>
                       )}
 
-                      {/* 3. Frameworks (any framework, Notion property table style) */}
+                      {/* 3. Frameworks */}
                       {brief.frameworks && brief.frameworks.length > 0 && (
                         <section>
                           <NotionHeading
-                            icon="🧩"
+                            icon={Layers}
                             title={`Frameworks to carry in (${brief.frameworks.length})`}
                             subtitle="Adaptable mental models chosen specifically for this topic"
                           />
@@ -391,7 +420,7 @@ export default function AbstractGdPage() {
                       {/* 4. 10-minute room flow */}
                       {brief.sample_structure.length > 0 && (
                         <section>
-                          <NotionHeading icon="🧭" title="10-minute discussion flow" />
+                          <NotionHeading icon={Route} title="10-minute discussion flow" />
                           <ol className="space-y-2 pl-1">
                             {brief.sample_structure.map((step, i) => {
                               const { label, body } = splitLabel(step);
@@ -414,15 +443,15 @@ export default function AbstractGdPage() {
                       {/* 5. How to Close */}
                       {brief.closing_lines.length > 0 && (
                         <section>
-                          <NotionHeading icon="🏁" title="How to close with synthesis" subtitle="Synthesise both sides — never just repeat your opening" />
-                          <QuoteBlock text={brief.closing_lines[0]} label="Primary Conclusion" tone="emerald" />
+                          <NotionHeading icon={Flag} title="How to close with synthesis" subtitle="Synthesise both sides — never just repeat your opening" />
+                          <QuoteBlock text={brief.closing_lines[0]} label="Primary Conclusion" />
                           {brief.closing_lines.length > 1 && (
                             <div className="mt-2">
                               <NotionToggle title={`${brief.closing_lines.length - 1} alternative closing styles`}>
                                 <div className="space-y-2.5 pt-1">
                                   {brief.closing_lines.slice(1).map((line, i) => {
                                     const { label, body } = splitLabel(line);
-                                    return <QuoteBlock key={i} text={body} label={label ?? `Close ${i + 2}`} tone="emerald" />;
+                                    return <QuoteBlock key={i} text={body} label={label ?? `Close ${i + 2}`} />;
                                   })}
                                 </div>
                               </NotionToggle>
@@ -432,10 +461,10 @@ export default function AbstractGdPage() {
                       )}
 
                       {/* Final Rule Callout */}
-                      <NotionCallout icon="💡" title="One final rule">
-                        <div className="grid gap-2 sm:grid-cols-3 pt-1">
+                      <NotionCallout icon={Lightbulb} title="One final rule" tone="insight">
+                        <div className="grid gap-2 pt-1 sm:grid-cols-3">
                           {GD_RECOMMENDED_PAIR.rule.map((r) => (
-                            <div key={r.phase} className="rounded-md bg-background/70 px-3 py-2 border border-border/60">
+                            <div key={r.phase} className="rounded-md border border-border/60 bg-background/70 px-3 py-2">
                               <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{r.phase}</p>
                               <p className="mt-0.5 text-xs text-foreground">{r.question}</p>
                             </div>
@@ -450,7 +479,7 @@ export default function AbstractGdPage() {
                     <div className={`space-y-8 ${activeTab === 'all' ? 'mt-10 pt-8 border-t border-border/70' : ''}`}>
                       {brief.perspectives && brief.perspectives.length > 0 && (
                         <section>
-                          <NotionHeading icon="📰" title="Editorial viewpoints" />
+                          <NotionHeading icon={Newspaper} title="Editorial viewpoints" />
                           <div className="space-y-3">
                             {brief.perspectives.map((p, i) => <PerspectiveBlock key={i} p={p} />)}
                           </div>
@@ -459,7 +488,7 @@ export default function AbstractGdPage() {
 
                       {brief.interpretations.length > 0 && (
                         <section>
-                          <NotionHeading icon="🚪" title="Interpretations — ways to decode the topic" />
+                          <NotionHeading icon={Compass} title="Interpretations — ways to decode the topic" />
                           <ol className="space-y-2">
                             {brief.interpretations.map((interp, i) => {
                               const { label, body } = splitLabel(interp);
@@ -477,9 +506,9 @@ export default function AbstractGdPage() {
                         </section>
                       )}
 
-                      {/* Notion 2-Column Comparison */}
+                      {/* 2-Column Comparison */}
                       <section>
-                        <NotionHeading icon="⚖️" title="Both sides — steelman arguments" />
+                        <NotionHeading icon={Scale} title="Both sides — steelman arguments" />
                         <div className="grid gap-6 rounded-lg border border-border/70 bg-muted/15 p-4 md:grid-cols-2">
                           <div>
                             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -512,7 +541,7 @@ export default function AbstractGdPage() {
 
                       {brief.analogies.length > 0 && (
                         <section>
-                          <NotionHeading icon="📌" title="Real examples & analogies to cite" />
+                          <NotionHeading icon={Quote} title="Real examples & analogies to cite" />
                           <div className="space-y-2.5">
                             {brief.analogies.map((ex, i) => {
                               const { label, body } = splitLabel(ex);
@@ -524,7 +553,7 @@ export default function AbstractGdPage() {
 
                       {brief.lenses.length > 0 && (
                         <section>
-                          <NotionHeading icon="🔍" title="Quick angle table" />
+                          <NotionHeading icon={Search} title="Quick angle table" />
                           <div className="divide-y divide-border/60 rounded-lg border border-border/70">
                             {brief.lenses.map((lens, i) => {
                               const { label, body } = splitLabel(lens);
@@ -541,7 +570,7 @@ export default function AbstractGdPage() {
 
                       {brief.idea_pool.length > 0 && (
                         <section>
-                          <NotionHeading icon="⚡" title="Idea pool — brainstorm hooks" />
+                          <NotionHeading icon={Zap} title="Idea pool — brainstorm hooks" />
                           <div className="flex flex-wrap gap-1.5">
                             {brief.idea_pool.map((idea, i) => (
                               <span key={i} className="rounded-md bg-muted px-2.5 py-1 text-xs text-foreground/90">
@@ -553,11 +582,11 @@ export default function AbstractGdPage() {
                       )}
 
                       {brief.pitfalls.length > 0 && (
-                        <NotionCallout icon="⚠️" title="Pitfalls to avoid" tone="amber">
+                        <NotionCallout icon={AlertTriangle} title="Pitfalls to avoid" tone="warning">
                           <ul className="mt-1 space-y-1.5 text-sm text-foreground/90">
                             {brief.pitfalls.map((p, i) => (
                               <li key={i} className="flex gap-2">
-                                <span className="text-amber-500">•</span>
+                                <span className="text-warning">•</span>
                                 <span>{p}</span>
                               </li>
                             ))}
@@ -573,9 +602,9 @@ export default function AbstractGdPage() {
               )}
             </div>
 
-            {/* Topic Bank (clean Notion toggles) */}
+            {/* Topic Bank */}
             <section className="mt-8 border-t border-border/70 pt-6">
-              <NotionHeading icon="🗂️" title="Topic bank" subtitle="Click any prompt to open or generate its playbook" />
+              <NotionHeading icon={FolderOpen} title="Topic bank" subtitle="Click any prompt to open or generate its playbook" />
               <div className="space-y-1.5">
                 {TOPIC_CATEGORIES.map((cat) => {
                   const open = !!openCats[cat.category];
@@ -617,9 +646,9 @@ export default function AbstractGdPage() {
               </div>
             </section>
 
-            {/* Method Primer (collapsible Notion toggles) */}
+            {/* Method Primer */}
             <section className="mt-8 border-t border-border/70 pt-6 pb-8">
-              <NotionHeading icon="🧠" title="The 6-step method — learn once, crack any GD" />
+              <NotionHeading icon={Brain} title="The 6-step method — learn once, crack any GD" />
               <div className="space-y-1.5">
                 {ABSTRACT_PRIMER.map((step) => (
                   <NotionToggle key={step.title} title={step.title}>
@@ -638,13 +667,13 @@ export default function AbstractGdPage() {
   );
 }
 
-/* ───────────────────── Notion Building Blocks ───────────────────── */
+/* ───────────────────── MECE Building Blocks ───────────────────── */
 
-function NotionHeading({ icon, title, subtitle }: { icon: string; title: string; subtitle?: string }) {
+function NotionHeading({ icon: Icon, title, subtitle }: { icon: IconComp; title: string; subtitle?: string }) {
   return (
     <div className="mb-3 border-b border-border/60 pb-1.5">
       <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground sm:text-lg">
-        <span>{icon}</span>
+        <Icon className="h-4 w-4 shrink-0 text-primary" />
         <span>{title}</span>
       </h3>
       {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
@@ -653,24 +682,29 @@ function NotionHeading({ icon, title, subtitle }: { icon: string; title: string;
 }
 
 function NotionCallout({
-  icon,
+  icon: Icon,
   title,
   tone = 'neutral',
   children,
 }: {
-  icon: string;
+  icon: IconComp;
   title: string;
-  tone?: 'neutral' | 'amber';
+  tone?: 'neutral' | 'insight' | 'warning';
   children: React.ReactNode;
 }) {
   const cls =
-    tone === 'amber'
-      ? 'border-amber-500/25 bg-amber-500/5'
-      : 'border-border/70 bg-muted/40';
+    tone === 'warning'
+      ? 'border-border bg-warning/10'
+      : tone === 'insight'
+      ? 'border-border bg-primary/5'
+      : 'border-border bg-muted/40';
+  const iconCls =
+    tone === 'warning' ? 'text-warning' : tone === 'insight' ? 'text-primary' : 'text-muted-foreground';
+
   return (
     <div className={`rounded-lg border p-4 ${cls}`}>
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 text-base leading-none">{icon}</span>
+        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconCls}`} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">{title}</p>
           <div className="mt-1">{children}</div>
@@ -683,19 +717,11 @@ function NotionCallout({
 function QuoteBlock({
   text,
   label,
-  tone = 'neutral',
 }: {
   text: string;
   label?: string;
-  tone?: 'neutral' | 'primary' | 'emerald';
 }) {
   const [copied, setCopied] = useState(false);
-  const borderCls =
-    tone === 'primary'
-      ? 'border-l-primary bg-primary/[0.04]'
-      : tone === 'emerald'
-      ? 'border-l-emerald-500 bg-emerald-500/[0.04]'
-      : 'border-l-border bg-muted/25';
 
   function copy() {
     navigator.clipboard?.writeText(text).then(() => {
@@ -705,7 +731,7 @@ function QuoteBlock({
   }
 
   return (
-    <div className={`group relative rounded-r-lg border-l-[3px] px-4 py-3 ${borderCls}`}>
+    <blockquote className="group relative border-l-2 border-border bg-muted/25 px-4 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           {label && (
@@ -725,7 +751,7 @@ function QuoteBlock({
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-    </div>
+    </blockquote>
   );
 }
 
@@ -761,7 +787,7 @@ function NotionToggle({
           </span>
         )}
         <span className="flex-1 font-medium text-foreground">{title}</span>
-        {starred && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
+        {starred && <Star className="h-3.5 w-3.5 shrink-0 fill-primary text-primary" />}
       </button>
       {open && <div className="border-t border-border/50 px-4 py-3">{children}</div>}
     </div>
@@ -819,17 +845,17 @@ function PerspectiveBlock({ p }: { p: AbstractPerspective }) {
 function UniversalTemplatesHandbook() {
   return (
     <div className="space-y-8">
-      <NotionCallout icon="⭐" title="Recommended Opening & Closing Pair (if you memorise only one)">
+      <NotionCallout icon={Star} title="Recommended Opening & Closing Pair (if you memorise only one)" tone="insight">
         <p className="mb-3 text-xs text-muted-foreground">
           Adapt at least one sentence to the actual topic — never deliver word for word like a memorised speech.
         </p>
         <div className="space-y-2.5">
-          <QuoteBlock text={GD_RECOMMENDED_PAIR.opening} label="Recommended Opening" tone="primary" />
-          <QuoteBlock text={GD_RECOMMENDED_PAIR.closing} label="Recommended Conclusion" tone="emerald" />
+          <QuoteBlock text={GD_RECOMMENDED_PAIR.opening} label="Recommended Opening" />
+          <QuoteBlock text={GD_RECOMMENDED_PAIR.closing} label="Recommended Conclusion" />
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           {GD_RECOMMENDED_PAIR.rule.map((r) => (
-            <div key={r.phase} className="rounded bg-background/80 px-3 py-2 border border-border/60">
+            <div key={r.phase} className="rounded border border-border/60 bg-background/80 px-3 py-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{r.phase}</p>
               <p className="mt-0.5 text-xs text-foreground">{r.question}</p>
             </div>
@@ -839,12 +865,12 @@ function UniversalTemplatesHandbook() {
 
       <section>
         <NotionHeading
-          icon="🧭"
-          title="The S-V-B-E-F + Time Framework ⭐"
+          icon={Compass}
+          title="The S-V-B-E-F + Time Framework"
           subtitle="Break almost any GD topic — business, social, abstract, tech, ethics, policy — into 6 sharp lenses"
         />
         <div className="space-y-3">
-          <NotionCallout icon="🗺️" title="Mental Map: STAKEHOLDERS → VALUE → BUSINESS → ETHICS → FEASIBILITY + TIME">
+          <NotionCallout icon={Map} title="Mental Map: STAKEHOLDERS → VALUE → BUSINESS → ETHICS → FEASIBILITY + TIME">
             <p className="text-xs text-muted-foreground">{GD_SVBEF_FRAMEWORK.flowQuestions}</p>
             <div className="mt-2.5 divide-y divide-border/50 rounded-md border border-border/60 bg-background/60">
               {GD_SVBEF_FRAMEWORK.lenses.map((l) => (
@@ -864,7 +890,6 @@ function UniversalTemplatesHandbook() {
           <QuoteBlock
             text={GD_SVBEF_FRAMEWORK.emergencySentence}
             label="Emergency GD Sentence (memorise this)"
-            tone="primary"
           />
 
           <div className="space-y-1.5">
@@ -891,7 +916,7 @@ function UniversalTemplatesHandbook() {
                 ))}
               </div>
               <div className="mt-2.5">
-                <QuoteBlock text={GD_SVBEF_FRAMEWORK.example.conclusion} label="Example Conclusion" tone="emerald" />
+                <QuoteBlock text={GD_SVBEF_FRAMEWORK.example.conclusion} label="Example Conclusion" />
               </div>
             </NotionToggle>
           </div>
@@ -900,34 +925,34 @@ function UniversalTemplatesHandbook() {
 
       <section>
         <NotionHeading
-          icon="1️⃣"
-          title="Generic GD Opening Templates (6)"
+          icon={Mic}
+          title="1. Generic GD Opening Templates (6)"
           subtitle="Adaptable structures for business, abstract, social, tech, economics, and policy GDs"
         />
         <div className="space-y-1.5">
           {GD_OPENING_TEMPLATES.map((tpl, i) => (
-            <TemplateToggle key={tpl.title} tpl={tpl} defaultOpen={i === 0} tone="primary" />
+            <TemplateToggle key={tpl.title} tpl={tpl} defaultOpen={i === 0} />
           ))}
         </div>
       </section>
 
       <section>
         <NotionHeading
-          icon="2️⃣"
-          title="Generic GD Ending Templates (6)"
+          icon={Flag}
+          title="2. Generic GD Ending Templates (6)"
           subtitle="Conclude by synthesising — never simply repeat your opening"
         />
         <div className="space-y-1.5">
           {GD_ENDING_TEMPLATES.map((tpl, i) => (
-            <TemplateToggle key={tpl.title} tpl={tpl} defaultOpen={i === 0} tone="emerald" />
+            <TemplateToggle key={tpl.title} tpl={tpl} defaultOpen={i === 0} />
           ))}
         </div>
       </section>
 
       <section>
         <NotionHeading
-          icon="3️⃣"
-          title="What if someone has already started the GD? (5 entry moves)"
+          icon={MessageSquare}
+          title="3. What if someone has already started the GD? (5 entry moves)"
           subtitle="Enter mid-discussion, disagree respectfully, connect camps, or steer back on track"
         />
         <div className="space-y-1.5">
@@ -945,19 +970,22 @@ function UniversalTemplatesHandbook() {
 function TemplateToggle({
   tpl,
   defaultOpen,
-  tone,
 }: {
   tpl: GdSpeechTemplate;
   defaultOpen?: boolean;
-  tone: 'primary' | 'emerald';
 }) {
   return (
     <NotionToggle title={tpl.title} starred={tpl.starred} defaultOpen={defaultOpen}>
       <p className="mb-2 text-xs text-muted-foreground">
         <strong>Best for:</strong> {tpl.bestFor}
       </p>
-      <QuoteBlock text={tpl.script} tone={tone} />
-      {tpl.note && <p className="mt-2 text-xs text-muted-foreground">💡 {tpl.note}</p>}
+      <QuoteBlock text={tpl.script} />
+      {tpl.note && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span>{tpl.note}</span>
+        </p>
+      )}
       {tpl.examples && tpl.examples.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {tpl.examples.map((ex) => (
