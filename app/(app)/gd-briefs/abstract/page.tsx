@@ -9,11 +9,12 @@ import { useUser } from '@/components/user-context';
 import { generateAbstractBrief } from '@/lib/api';
 import {
   ABSTRACT_PRIMER, TOPIC_CATEGORIES, topicKey,
-  type AbstractBrief, type AbstractPerspective,
+  type AbstractBrief, type AbstractFramework, type AbstractPerspective,
 } from '@/lib/abstract-gd';
 import {
   Brain, Sparkles, Lightbulb, Compass, Scale, Quote, AlertTriangle,
   Loader2, ArrowLeft, Lock, ListChecks, Check, ChevronDown, Library, Newspaper,
+  Layers, MessageSquare,
 } from 'lucide-react';
 
 interface LibraryItem {
@@ -198,14 +199,16 @@ export default function AbstractGdPage() {
             <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
               <div className="mb-3 flex items-center gap-2">
                 <Sparkles className="h-5 w-5 shrink-0 text-primary" />
-                <h2 className="text-base font-semibold text-foreground sm:text-lg">Crack any abstract topic</h2>
+                <h2 className="text-base font-semibold text-foreground sm:text-lg">
+                  Crack any GD topic — abstract, business, HR, or internal
+                </h2>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') generate(topic); }}
-                  placeholder='e.g. "Black or White", "Zero", "Less is more"'
+                  placeholder='Enter any topic — e.g. "Black or White", "Is GST helping small businesses?", or an internal GD prompt'
                   className="h-11 flex-1 rounded-lg border border-border bg-background px-4 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
                 <button
@@ -263,9 +266,33 @@ export default function AbstractGdPage() {
                     </section>
                   )}
 
+                  <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
+                    <BriefBlock icon={Quote} title="How to open the GD" items={brief.opening_lines} />
+                    <BriefBlock icon={Quote} title="How to close with synthesis" items={brief.closing_lines} />
+                  </div>
+
+                  {brief.entry_tactics && brief.entry_tactics.length > 0 && (
+                    <BriefBlock
+                      icon={MessageSquare}
+                      title="How to enter mid-GD without stopping"
+                      items={brief.entry_tactics}
+                    />
+                  )}
+
+                  {brief.frameworks && brief.frameworks.length > 0 && (
+                    <section>
+                      <h3 className="mb-3 flex items-center gap-2 text-base font-semibold text-foreground">
+                        <Layers className="h-4 w-4 text-primary" /> 3–4 thinking frameworks to carry into the room
+                      </h3>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        {brief.frameworks.map((fw, i) => <FrameworkCard key={i} fw={fw} />)}
+                      </div>
+                    </section>
+                  )}
+
                   <BriefBlock icon={Compass} title="Interpretations — pick your door" items={brief.interpretations} />
                   <BriefBlock icon={Lightbulb} title="Idea pool (brainstorm wide first)" items={brief.idea_pool} />
-                  <BriefBlock icon={ListChecks} title="Lenses for instant structure" items={brief.lenses} />
+                  <BriefBlock icon={ListChecks} title="Quick lenses" items={brief.lenses} />
                   <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
                     <BriefBlock icon={Scale} title="Strongest points — one side" items={brief.balanced_for} />
                     <BriefBlock icon={Scale} title="Strongest points — other side" items={brief.balanced_against} />
@@ -273,10 +300,6 @@ export default function AbstractGdPage() {
                   <BriefBlock icon={Quote} title="Analogies & examples to cite" items={brief.analogies} />
                   <BriefBlock icon={ListChecks} title="A model structure" items={brief.sample_structure} ordered />
                   <BriefBlock icon={AlertTriangle} title="Pitfalls to avoid" items={brief.pitfalls} />
-                  <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
-                    <BriefBlock icon={Quote} title="Opening lines" items={brief.opening_lines} />
-                    <BriefBlock icon={Quote} title="Closing lines" items={brief.closing_lines} />
-                  </div>
                 </div>
               )}
             </div>
@@ -347,6 +370,27 @@ export default function AbstractGdPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+function FrameworkCard({ fw }: { fw: AbstractFramework }) {
+  return (
+    <Card className="border-border bg-card p-4 shadow-sm sm:p-5">
+      <p className="text-sm font-bold text-foreground">{fw.name}</p>
+      {fw.when_to_use && (
+        <p className="mt-1 text-xs italic text-muted-foreground">{fw.when_to_use}</p>
+      )}
+      {fw.dimensions && fw.dimensions.length > 0 && (
+        <ul className="mt-3 space-y-2 border-t border-border pt-3 text-sm leading-relaxed text-foreground">
+          {fw.dimensions.map((d, i) => (
+            <li key={i} className="flex gap-2">
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/60" />
+              <span>{d}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

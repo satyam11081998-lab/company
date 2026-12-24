@@ -124,7 +124,7 @@ export default function GdBriefsPage() {
               href="/gd-briefs/abstract"
               className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2 text-small font-semibold text-primary transition-colors hover:bg-primary/10"
             >
-              Practice Abstract GD topics →
+              Any GD topic (Abstract, Business, HR, Custom) →
             </Link>
           </div>
         </div>

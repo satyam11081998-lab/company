@@ -18,9 +18,19 @@ export interface AbstractPerspective {
   data_points: string[];
 }
 
+export interface AbstractFramework {
+  name: string;
+  when_to_use: string;
+  dimensions: string[];
+}
+
 export interface AbstractBrief {
   topic: string;
   interpretations: string[];
+  /** 3-4 ready-to-use multi-perspective frameworks tailored to this topic. */
+  frameworks?: AbstractFramework[];
+  /** Exact spoken bridges to enter a live GD smoothly without stopping. */
+  entry_tactics?: string[];
   idea_pool: string[];
   lenses: string[];
   balanced_for: string[];
