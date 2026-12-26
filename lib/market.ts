@@ -85,10 +85,8 @@ export function contentMarketOf(v: unknown): ContentMarket {
 }
 
 export function currencyOf(v: unknown): Currency {
-  const m = normalizeMarket(v);
-  if (m === 'EU') return 'EUR';
-  if (m === 'US') return 'USD';
-  return 'INR';
+  // Standardized global billing: INR inside India, USD everywhere outside India.
+  return isIntlMarket(v) ? 'USD' : 'INR';
 }
 
 /**

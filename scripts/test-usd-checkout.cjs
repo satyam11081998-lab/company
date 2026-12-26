@@ -103,7 +103,7 @@ async function run(){
   for (const bad of ['//evil','/upgrade/intl/INR/lite/monthly','/upgrade/intl/USD/free/quarter','/upgrade/intl/USD/pro/quarter?next=//evil','/upgrade/intl/USD/pro/annual']) assert.equal(isReturnDestination(bad),false);
   assert.ok(isReturnDestination('/upgrade')&&isReturnDestination('/results/id'));
   assert.equal(intl.checkoutCurrency('INR','USD',false,null),null);
-  for(const [m,c,a] of [['IN','INR',29900],['US','USD',2900],['EU','EUR',2900]]){
+  for(const [m,c,a] of [['IN','INR',29900],['US','USD',2900],['EU','USD',2900]]){
     reset(m);await post(create,{tier:'lite',currency:'INR'});assert.equal(sent.currency,c);assert.equal(sent.amount,a);
   }
   for(const extra of [{internationalCurrency:'INR'},{internationalCurrency:'GBP'},{internationalCurrency:null},{internationalCurrency:'USD',coupon:'X'},{product:'usd_demo'},{product:'deck',internationalCurrency:'USD'}]){

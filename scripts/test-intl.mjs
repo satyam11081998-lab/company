@@ -65,7 +65,7 @@ ok('Istanbul clock is not EU', () => assert.equal(m.marketForTimeZone('Europe/Is
 console.log('market helpers');
 ok('normalizeMarket(null) → IN', () => assert.equal(m.normalizeMarket(null), 'IN'));
 ok('EU content market is US bank', () => assert.equal(m.contentMarketOf('EU'), 'US'));
-ok('currencies', () => { assert.equal(m.currencyOf('IN'), 'INR'); assert.equal(m.currencyOf('US'), 'USD'); assert.equal(m.currencyOf('EU'), 'EUR'); assert.equal(m.currencyOf(undefined), 'INR'); });
+ok('currencies', () => { assert.equal(m.currencyOf('IN'), 'INR'); assert.equal(m.currencyOf('US'), 'USD'); assert.equal(m.currencyOf('EU'), 'USD'); assert.equal(m.currencyOf(undefined), 'INR'); });
 ok('India-only paths', () => { assert.ok(m.isIndiaOnlyPath('/learn/casebook/x')); assert.ok(m.isIndiaOnlyPath('/gd-briefs')); assert.ok(!m.isIndiaOnlyPath('/learning')); assert.ok(!m.isIndiaOnlyPath('/practice')); assert.ok(m.isIndiaOnlyPath('/decks/mckinsey-deck')); assert.ok(m.isIndiaOnlyPath('/deck-vault')); assert.ok(!m.isIndiaOnlyPath('/decksx')); assert.ok(!m.isIndiaOnlyPath('/api/decks/x/og')); });
 // US Learn routing (2026-09-27): India learning pages → the US Learn twin or hub.
 const learnSlugs = new Set(

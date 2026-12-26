@@ -29,15 +29,12 @@ export const metadata: Metadata = {
 
 export default function UsPricingPage() {
   const usd = INTL_TIER_PRICING.USD;
-  const eur = INTL_TIER_PRICING.EUR;
   const products = pricingProductJsonLd([
     { name: 'Free', description: 'Daily case and market sizing question with scored feedback.', price: 0, currency: 'USD', url: absoluteUrl('/us/pricing') },
     { name: 'Lite (monthly)', description: '2 extra cases and 2 extra market sizing questions a day, unlimited re-attempts.', price: usd.lite.monthly, currency: 'USD', url: absoluteUrl('/us/pricing') },
     { name: 'Lite (3 months)', description: 'Lite for 3 months, one-time payment.', price: usd.lite.quarter, currency: 'USD', url: absoluteUrl('/us/pricing') },
     { name: 'Pro (monthly)', description: 'Unlimited US case bank, 20 clarifying questions per case, worked case figures.', price: usd.pro.monthly, currency: 'USD', url: absoluteUrl('/us/pricing') },
     { name: 'Pro (3 months)', description: 'Pro for 3 months, one-time payment.', price: usd.pro.quarter, currency: 'USD', url: absoluteUrl('/us/pricing') },
-    { name: 'Lite (monthly, Europe)', description: 'Lite, billed in euros.', price: eur.lite.monthly, currency: 'EUR', url: absoluteUrl('/us/pricing') },
-    { name: 'Pro (monthly, Europe)', description: 'Pro, billed in euros.', price: eur.pro.monthly, currency: 'EUR', url: absoluteUrl('/us/pricing') },
   ]);
   const faq = faqPageJsonLd(INTL_PRICING_FAQ.map((f) => ({ question: f.q, answer: f.a })));
   const crumbs = genericBreadcrumbJsonLd([{ name: 'MECE', url: '/us' }, { name: 'Pricing', url: '/us/pricing' }]);
