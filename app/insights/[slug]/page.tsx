@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { homeSerif } from '@/components/home/fonts';
 import {
   ACCENT_DARK, Cited, Credit, Crumbs, InsightCard, InsightsBar, InsightsFooter, Kicker, PAPER, Picture, TopicLabel,
-  accentStyle, fmtDate, lighten, readingMinutes, topicOf,
+  accentStyle, fmtDate, lighten, readingMinutes, topicOf, topicSlug,
 } from '@/components/insights/parts';
 import { ReadingProgress, ShareRow } from '@/components/insights/ReadingChrome';
 import { ORG_ID, SITE_URL, WEBSITE_ID } from '@/lib/seo';
@@ -44,7 +44,10 @@ export async function generateMetadata(
     title: { absolute: `${page.title} | MECE Insights` },
     description: page.meta_description,
     keywords: page.keywords?.length ? page.keywords : undefined,
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      types: { 'application/rss+xml': `${SITE_URL}/insights/feed.xml` },
+    },
     openGraph: {
       title: page.title,
       description: page.meta_description,
@@ -54,6 +57,8 @@ export async function generateMetadata(
       publishedTime: published,
       modifiedTime: page.updated_at,
       section: topicOf(page).label,
+      authors: ['MECE Editorial'],
+      tags: page.keywords?.length ? page.keywords : undefined,
       images: [image],
     },
     twitter: { card: 'summary_large_image', title: page.title, description: page.meta_description, images: [image.url] },
@@ -83,13 +88,26 @@ export default async function InsightPage({ params }: { params: { slug: string }
   const pics = [...(hero ? [hero] : []), ...(c.images || [])];
   const rel = c.related || {};
 
+  const tSlug = topicSlug(t.label);
+  const ogFallback = `${SITE_URL}/og?title=${encodeURIComponent(page.title.slice(0, 110))}&subtitle=${encodeURIComponent((page.dek || '').slice(0, 150))}&kind=insight`;
+  const primaryImageUrl = hero ? (hero.og_url || hero.url) : ogFallback;
+  const citationRefs = (daily ? c.sources : page.source_refs) || [];
+  const citations = citationRefs
+    .filter((s) => typeof s?.url === 'string' && /^https?:\/\//i.test(s.url))
+    .map((s) => ({
+      '@type': 'CreativeWork',
+      name: s.label || hostOf(s.url),
+      url: s.url,
+    }));
+
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Article',
+    '@type': daily ? ['Article', 'NewsArticle'] : 'Article',
     '@id': `${url}#article`,
     headline: page.title.slice(0, 110),
     description: page.meta_description,
-    image: hero ? [hero.og_url || hero.url] : undefined,
+    image: [primaryImageUrl],
+    thumbnailUrl: primaryImageUrl,
     datePublished: published,
     dateModified: page.updated_at,
     author: { '@type': 'Organization', name: 'MECE Editorial', url: `${SITE_URL}/insights` },
@@ -101,6 +119,12 @@ export default async function InsightPage({ params }: { params: { slug: string }
     keywords: (page.keywords || []).join(', ') || undefined,
     inLanguage: 'en-IN',
     isAccessibleForFree: true,
+    speakable: {
+      '@type': 'SpeakableSpecification',
+      cssSelector: ['#insight-title', '#insight-dek', '#insight-brief', '#insight-lede'],
+    },
+    ...(c.aspirants?.gd_topic ? { about: { '@type': 'Thing', name: c.aspirants.gd_topic } } : {}),
+    ...(citations.length ? { citation: citations } : {}),
   };
   const crumbsLd = {
     '@context': 'https://schema.org',
@@ -108,7 +132,8 @@ export default async function InsightPage({ params }: { params: { slug: string }
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'MECE', item: SITE_URL },
       { '@type': 'ListItem', position: 2, name: 'Insights', item: `${SITE_URL}/insights` },
-      { '@type': 'ListItem', position: 3, name: page.title, item: url },
+      { '@type': 'ListItem', position: 3, name: t.label, item: `${SITE_URL}/insights/topic/${tSlug}` },
+      { '@type': 'ListItem', position: 4, name: page.title, item: url },
     ],
   };
   // The FAQ is visible below, so FAQPage markup matches what the reader sees.
@@ -160,14 +185,14 @@ export default async function InsightPage({ params }: { params: { slug: string }
           </figure>
         )}
         <div className={`mx-auto max-w-[940px] px-5 text-center ${hero ? 'pb-16 pt-10 sm:pb-20 sm:pt-12' : 'pb-20 pt-16 sm:pb-28 sm:pt-24'}`}>
-          <Link href="/insights" className="hover:opacity-80">
+          <Link href={`/insights/topic/${tSlug}`} className="hover:opacity-80">
             <TopicLabel label={daily ? t.label : 'Case & GD breakdown'} color={t.color} onDark />
           </Link>
-          <h1 className="mx-auto mt-5 text-balance font-editorial text-[clamp(2.2rem,6.2vw,4.4rem)] font-semibold leading-[1.05] tracking-[-0.018em]">
+          <h1 id="insight-title" className="mx-auto mt-5 text-balance font-editorial text-[clamp(2.2rem,6.2vw,4.4rem)] font-semibold leading-[1.05] tracking-[-0.018em]">
             {page.title}
           </h1>
           {page.dek && (
-            <p className="mx-auto mt-6 max-w-[40rem] text-balance font-editorial text-[1.22rem] leading-[1.4] text-white/75 sm:text-[1.45rem]">
+            <p id="insight-dek" className="mx-auto mt-6 max-w-[40rem] text-balance font-editorial text-[1.22rem] leading-[1.4] text-white/75 sm:text-[1.45rem]">
               {page.dek}
             </p>
           )}
@@ -192,7 +217,7 @@ export default async function InsightPage({ params }: { params: { slug: string }
       <article id="insight-body" className="mx-auto max-w-[680px] px-5 pb-10 pt-12 sm:px-0 sm:pt-16">
         <div className={`font-editorial text-[1.17rem] leading-[1.72] sm:text-[1.26rem] ${bodyText}`}>
           {daily && c.key_points?.length ? (
-            <aside className={`mb-12 border-y ${rule} py-6`} aria-label="In brief">
+            <aside id="insight-brief" className={`mb-12 border-y ${rule} py-6`} aria-label="In brief">
               <Kicker>In brief</Kicker>
               <ul className="mt-3 space-y-2.5">
                 {c.key_points.map((k, i) => (
@@ -212,7 +237,7 @@ export default async function InsightPage({ params }: { params: { slug: string }
             </aside>
           )}
 
-          {c.lede && <p className={dropCap}><Cited text={c.lede} /></p>}
+          {c.lede && <p id="insight-lede" className={dropCap}><Cited text={c.lede} /></p>}
           {c.intro && <p className={firstPara === 'intro' ? dropCap : 'mt-6'}>{c.intro}</p>}
 
           {c.why_it_matters && (
@@ -414,7 +439,7 @@ export default async function InsightPage({ params }: { params: { slug: string }
             </p>
             <p className="mt-3 flex flex-wrap items-center gap-2 font-sans text-[0.8rem]">
               <span className="text-neutral-500">Filed under</span>
-              <Link href="/insights" className="rounded-full border px-2.5 py-0.5 font-medium text-[color:var(--accent)] hover:bg-[color:var(--accent)] hover:text-white" style={{ borderColor: 'var(--accent)' }}>
+              <Link href={`/insights/topic/${tSlug}`} className="rounded-full border px-2.5 py-0.5 font-medium text-[color:var(--accent)] hover:bg-[color:var(--accent)] hover:text-white" style={{ borderColor: 'var(--accent)' }}>
                 {t.label}
               </Link>
               {(page.keywords || []).slice(0, 3).map((k) => (

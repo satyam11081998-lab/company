@@ -192,11 +192,11 @@ export const WEBSITE_ID = `${SITE_URL}/#website`;
  * in sameAs is worse than an omission. Uncomment / extend as each goes live.
  */
 export const SOCIAL_PROFILES: string[] = [
-  // 'https://www.linkedin.com/company/mece-prep/',
+  'https://www.linkedin.com/company/mece-prep/',
   // 'https://www.crunchbase.com/organization/mece-prep',
   // 'https://www.wikidata.org/wiki/Q__________',
   // 'https://x.com/mece_in',
-  // 'https://www.instagram.com/mece.in/',
+  'https://www.instagram.com/mece.in/',
   // 'https://www.youtube.com/@mece-in',
 ];
 
@@ -531,6 +531,28 @@ export function glossaryTermJsonLd(opts: {
     ...(opts.category
       ? { termCode: opts.category }
       : {}),
+  };
+}
+
+/** DefinedTermSet JSON-LD for /glossary index — helps answer engines ingest the full vocabulary. */
+export function glossarySetJsonLd(
+  terms: { term: string; slug: string; definition: string }[]
+) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'DefinedTermSet',
+    name: 'MECE MBA Glossary',
+    description:
+      'Essential consulting, finance, marketing, operations, product, and strategy terms explained for MBA placement interviews.',
+    url: absoluteUrl('/glossary'),
+    publisher: { '@id': ORG_ID },
+    inLanguage: 'en',
+    hasDefinedTerm: terms.map((t) => ({
+      '@type': 'DefinedTerm',
+      name: t.term,
+      description: t.definition,
+      url: absoluteUrl(`/glossary/${t.slug}`),
+    })),
   };
 }
 

@@ -9,6 +9,7 @@ import GeoPattern from '@/components/geo-pattern';
 import MobileDesktopBanner from '@/components/mobile-desktop-banner';
 import PwaProvider from '@/components/pwa/pwa-provider';
 import { Analytics } from "@vercel/analytics/next";
+import GoogleAnalytics from '@/components/analytics/google-analytics';
 import PageTracker from '@/components/analytics/page-tracker';
 import GuestClaimBridge from '@/components/guest/guest-claim-bridge';
 import RegionProbe from '@/components/region/region-probe';
@@ -81,6 +82,16 @@ export const metadata: Metadata = {
     description: SITE_DESC,
   },
   formatDetection: { telephone: false },
+  ...((process.env.GOOGLE_SITE_VERIFICATION || process.env.BING_SITE_VERIFICATION)
+    ? {
+        verification: {
+          ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+          ...(process.env.BING_SITE_VERIFICATION
+            ? { other: { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } }
+            : {}),
+        },
+      }
+    : {}),
 };
 
 export const viewport: Viewport = {
@@ -115,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Toaster />
           {/* <PwaProvider /> — hidden for now */}
           <Analytics />
+          <GoogleAnalytics />
           <PageTracker />
           {/* Carries anonymous practice onto a real account when a guest
               logs in to one they already had. Root-level on purpose: the

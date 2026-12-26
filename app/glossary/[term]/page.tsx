@@ -11,7 +11,7 @@ import {
   getRelatedTerms,
   CATEGORY_LABELS,
 } from '@/lib/glossary';
-import { glossaryTermJsonLd, genericBreadcrumbJsonLd } from '@/lib/seo';
+import { glossaryTermJsonLd, genericBreadcrumbJsonLd, faqPageJsonLd } from '@/lib/seo';
 import { ArrowRight, BookOpen, ArrowLeft, Lightbulb } from 'lucide-react';
 
 /* ── Static params ─────────────────────────────────────────────────── */
@@ -75,6 +75,21 @@ export default async function GlossaryTermPage({
     { name: term.term },
   ]);
 
+  const faqJsonLd = faqPageJsonLd([
+    {
+      question: `What is ${term.term}?`,
+      answer: term.definition,
+    },
+    ...(term.example
+      ? [
+          {
+            question: `What is a real-world example of ${term.term}?`,
+            answer: term.example,
+          },
+        ]
+      : []),
+  ]);
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* JSON-LD */}
@@ -85,6 +100,10 @@ export default async function GlossaryTermPage({
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
 
       {/* Nav */}

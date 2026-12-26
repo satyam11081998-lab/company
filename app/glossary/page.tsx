@@ -4,10 +4,11 @@ import Logo from '@/components/logo';
 import ThemeToggle from '@/components/theme-toggle';
 import AuthCTA from '@/components/auth-cta';
 import Footer from '@/components/footer';
-import { genericBreadcrumbJsonLd } from '@/lib/seo';
+import { genericBreadcrumbJsonLd, glossarySetJsonLd } from '@/lib/seo';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
+  GLOSSARY_TERMS,
   getTermsByCategory,
 } from '@/lib/glossary';
 import { BookOpen, ArrowRight } from 'lucide-react';
@@ -27,6 +28,8 @@ const breadcrumbJsonLd = genericBreadcrumbJsonLd([
   { name: 'Home', url: '/' },
   { name: 'MBA Glossary' },
 ]);
+
+const glossaryDefinedTermSetLd = glossarySetJsonLd(GLOSSARY_TERMS);
 
 /* ── Category colors ───────────────────────────────────────────────── */
 
@@ -48,6 +51,10 @@ export default function GlossaryIndexPage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(glossaryDefinedTermSetLd) }}
       />
 
       {/* Nav */}

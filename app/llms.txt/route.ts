@@ -2,11 +2,13 @@ import { CASEBOOK_TREE } from '@/lib/casebook/tree';
 import type { NavNode } from '@/lib/casebook/types';
 import { getPage } from '@/lib/casebook/content';
 import { SITE_URL, SITE_DESC, extractPageDescription, cleanNavTitle } from '@/lib/seo';
+import { getPublishedSeoPages } from '@/lib/seo-pages';
+import { GLOSSARY_TERMS } from '@/lib/glossary';
 import { usLlmsSection } from '@/lib/us-market/llms';
 import { learnLlmsSection } from '@/lib/us-learn/markdown';
 import { INTL_MARKET_ACTIVE } from '@/lib/market';
 
-export const dynamic = 'force-static';
+export const revalidate = 3600;
 
 /**
  * llms.txt — a machine-readable site guide for AI assistants and answer
@@ -58,6 +60,28 @@ export async function GET() {
     }
   };
   walk(CASEBOOK_TREE, null);
+
+  const recentInsights = await getPublishedSeoPages(25);
+  if (recentInsights.length > 0 || true) {
+    lines.push(
+      '',
+      '## MECE Insights — Daily Business Analysis & MBA Prep',
+      '',
+      `- [MECE Insights](${SITE_URL}/insights): daily long-form business, strategy, and economy essays with sourced figures for MBA interviews`,
+      `- [Insights RSS Feed](${SITE_URL}/insights/feed.xml): RSS 2.0 feed of published MECE Insights essays`,
+      `- [GD Topics Hub](${SITE_URL}/insights/gd-topics): Group Discussion topics from current affairs with structured For & Against points`,
+      `- [WAT Topics Hub](${SITE_URL}/insights/wat-topics): Written Ability Test (WAT) essay prompts and frameworks`,
+      `- [PI Questions Hub](${SITE_URL}/insights/pi-questions): Personal Interview (PI) current-affairs questions and context`,
+      `- [MBA Glossary](${SITE_URL}/glossary): ${GLOSSARY_TERMS.length} essential consulting, finance, marketing, operations, and strategy terms`,
+    );
+    if (recentInsights.length > 0) {
+      lines.push('', '### Recent MECE Insights essays', '');
+      for (const p of recentInsights) {
+        const desc = (p.meta_description || p.dek || '').replace(/\s+/g, ' ').trim();
+        lines.push(`- [${p.title}](${SITE_URL}/insights/${p.slug})${desc ? `: ${desc}` : ''}`);
+      }
+    }
+  }
 
   lines.push(
     '',
