@@ -2,6 +2,11 @@
 
 import { useState } from 'react';
 import Script from 'next/script';
+import Link from 'next/link';
+import { matchesPlan, signupForPlan, type IntlSelection } from '@/lib/intl-checkout';
+import { formatMoney } from '@/lib/market';
+import { intlPriceFor } from '@/lib/pricing-intl';
+import { usButton } from '@/components/us/ui';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useUser } from '@/components/user-context';
@@ -17,19 +22,17 @@ import { BILLING_PERIOD_LABELS, type BillingPeriod } from '@/lib/billing';
  * conditionals inside it: the India checkout (coupons, rupee copy, GD and
  * Deck Vault features) stays byte-for-byte what it was.
  *
- * The client never names a price or a currency. It sends only {tier, period};
- * /api/razorpay/order reads the account's locked market server-side and
- * creates the order in USD or EUR. Razorpay checkout then shows whatever the
- * order says (`data.currency`), and /verify checks the captured amount against
- * the same price table.
+ * Public pricing carries an explicit USD/EUR selection. Generic upgrades
+ * use the account market. Neither flow supplies its own amount.
  */
-export default function IntlUpgrade() {
+export default function IntlUpgrade({ selection }: { selection?: IntlSelection }) {
   const { user, tier, refresh, currency } = useUser();
   const router = useRouter();
   const trackAction = useTrackAction();
   const [loading, setLoading] = useState<string | null>(null);
-  const [period, setPeriod] = useState<BillingPeriod>('monthly');
-  const intlCurrency = currency === 'EUR' ? 'EUR' : 'USD';
+  const [chosenPeriod, setPeriod] = useState<BillingPeriod>('monthly');
+  const period = selection?.period ?? chosenPeriod;
+  const intlCurrency = selection?.currency ?? (currency === 'EUR' ? 'EUR' : 'USD');
 
   const purchasedPeriod: BillingPeriod | null = (() => {
     if (tier === 'free') return null;
@@ -45,14 +48,13 @@ export default function IntlUpgrade() {
 
   const handleUpgrade = async (target: 'lite' | 'pro') => {
     if (user?.admin_preview) {
-      // Admin "view as US" preview (lib/admin-preview.ts): the account is not
-      // really international, so /order would price it in rupees. Look, don't buy.
+      // Admin "view as US" is display-only.
       toast.info('Admin preview: checkout is disabled. Exit the preview to use your real account.');
       return;
     }
-    if (!user) {
+    if (!user || user.is_guest) {
       toast.error('Please log in to upgrade.');
-      router.push('/login');
+      router.push(selection ? signupForPlan(selection) : '/login?next=%2Fupgrade');
       return;
     }
     try {
@@ -61,10 +63,16 @@ export default function IntlUpgrade() {
       const res = await fetch('/api/razorpay/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier: target, period }),
+        body: JSON.stringify({
+          tier: target, period,
+          ...(selection ? { internationalCurrency: selection.currency } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create order');
+      if (!matchesPlan(data, { tier: target, period, currency: intlCurrency })) {
+        throw new Error('The order does not match the displayed price. Reload pricing before paying.');
+      }
 
       if (typeof window === 'undefined' || !window.Razorpay) {
         throw new Error('Checkout is still loading. Please try again in a moment.');
@@ -79,11 +87,15 @@ export default function IntlUpgrade() {
         order_id: data.id,
         handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
           try {
+            if (response.razorpay_order_id !== data.id) {
+              toast.error('Order mismatch. Check payment status with support before retrying.');
+              return;
+            }
             const verifyRes = await fetch('/api/razorpay/verify', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
+                razorpay_order_id: data.id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
                 tier: target,
@@ -124,6 +136,33 @@ export default function IntlUpgrade() {
       setLoading(null);
     }
   };
+
+  if (selection) {
+    const { tier: plan } = selection;
+    const price = formatMoney(intlPriceFor(plan, period, intlCurrency), intlCurrency);
+    const included = tier === 'pro' && plan === 'lite';
+    const active = tier === plan && purchasedPeriod === period;
+    return (
+      <main className="mx-auto max-w-lg px-5 py-16">
+        <TrackPageAction action="view_pricing" category="pricing" />
+        <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
+        <Link className="text-sm text-muted-foreground underline" href="/us/pricing">Change plan or currency</Link>
+        <section className="mt-5 space-y-6 rounded-2xl border bg-card p-7 shadow-sm">
+          <h1 className="text-2xl font-semibold tracking-tight">MECE {plan === 'pro' ? 'Pro' : 'Lite'}</h1>
+          <div className="flex items-baseline justify-between border-b pb-5">
+            <span>{period === 'quarter' ? '3 months' : '1 month'} of access</span>
+            <strong className="text-xl">{price} {intlCurrency}</strong>
+          </div>
+          <p className="text-sm text-muted-foreground">One payment through Razorpay. No automatic renewal.</p>
+          {currency === 'INR' && <p className="text-sm">Your account uses the India case bank. Paying in {intlCurrency} keeps that case bank. Contact team@mece.in if you need US content.</p>}
+          <button type="button" className={usButton('primary', 'md', 'w-full')}
+            disabled={!!loading || included || active} onClick={() => handleUpgrade(plan)}>
+            {included ? 'Included in Pro' : active ? 'Your current plan' : loading ? 'Opening checkout...' : `Pay ${price} ${intlCurrency}`}
+          </button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-muted px-4 py-10">

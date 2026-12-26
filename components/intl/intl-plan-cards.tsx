@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { signupForPlan } from '@/lib/intl-checkout';
 import { Check, Minus } from 'lucide-react';
 import { US_CARD, usButton } from '@/components/us/ui';
 // Deliberately NOT '@/lib/tier': that module also carries the rupee price
@@ -115,7 +116,7 @@ export default function IntlPlanCards({
               <Lines lines={INTL_PLAN_COPY.lite.lines} />
             </div>
             {mode === 'public' ? (
-              <Link href="/signup?next=%2Fupgrade" className={usButton('secondary', 'md', 'mt-auto w-full')}>
+              <Link href={signupForPlan({ currency, period, tier: 'lite' })} className={usButton('secondary', 'md', 'mt-auto w-full')}>
                 Get Lite
               </Link>
             ) : (
@@ -148,7 +149,7 @@ export default function IntlPlanCards({
               <Lines lines={INTL_PLAN_COPY.pro.lines} />
             </div>
             {mode === 'public' ? (
-              <Link href="/signup?next=%2Fupgrade" className={usButton('primary', 'md', 'mt-auto w-full')}>
+              <Link href={signupForPlan({ currency, period, tier: 'pro' })} className={usButton('primary', 'md', 'mt-auto w-full')}>
                 Get Pro
               </Link>
             ) : (

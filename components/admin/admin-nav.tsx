@@ -6,7 +6,7 @@ import {
   LayoutDashboard, MessageSquareQuote, Users, Megaphone, FileText,
   FolderLock, Flag, Sparkles, Activity, BadgeCheck, BarChart3,
   UsersRound, TicketPercent, Award, Cpu, Bot, Rocket, Globe, ClipboardCheck, Contact,
-  Swords, MailCheck,
+  Swords, MailCheck, CreditCard,
 } from 'lucide-react';
 
 const SECTIONS: { href: string; label: string; icon: React.FC<{ className?: string }> }[] = [
@@ -14,6 +14,7 @@ const SECTIONS: { href: string; label: string; icon: React.FC<{ className?: stri
   { href: '/crm', label: 'CRM', icon: Contact },
   { href: '/crm/m/contacts', label: 'Users → CRM', icon: UsersRound },
   { href: '/admin/us-market', label: 'US & Europe', icon: Globe },
+  { href: '/admin/usd-demo', label: 'USD checkout check', icon: CreditCard },
   { href: '/admin/journeys', label: 'Analytics', icon: BarChart3 },
   { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
   { href: '/admin/status', label: 'Status', icon: Activity },

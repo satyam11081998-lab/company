@@ -88,6 +88,7 @@ export async function POST(req: Request) {
       const order = event?.payload?.order?.entity;
       const payment = event?.payload?.payment?.entity;
       const notes = order?.notes || {};
+      if (notes.product === 'usd_demo') return NextResponse.json({ ok: true, demo: true });
       const tier = notes.tier;
       const uid = notes.user_id;
       const paymentId = payment?.id;
@@ -102,8 +103,9 @@ export async function POST(req: Request) {
         // captured. Razorpay only emits order.paid for real captured orders, but
         // asserting it here means a replayed/edited body cannot grant on an
         // authorized-but-uncaptured payment.
-        if (payment?.status && payment.status !== 'captured') {
-          return NextResponse.json({ ok: false, reason: 'payment not captured' }, { status: 200 });
+        if (!order.id || payment.status !== 'captured' || payment.order_id !== order.id ||
+            Number(payment.amount) !== Number(order.amount) || orderCurrency(payment) !== orderCurrency(order)) {
+          return NextResponse.json({ ok: false, reason: 'capture mismatch' }, { status: 200 });
         }
 
         // GUEST MODE (0045). /order and /verify both 403 anonymous users, so a
@@ -260,7 +262,7 @@ export async function POST(req: Request) {
     } else if (type === 'payment.failed') {
       const payment = event?.payload?.payment?.entity;
       const notes = payment?.notes || {};
-      if (payment?.id && notes.user_id) {
+      if (payment?.id && notes.user_id && notes.product !== 'usd_demo') {
         await supabase.from('payments').insert({
           user_id: notes.user_id,
           razorpay_order_id: payment.order_id || '',

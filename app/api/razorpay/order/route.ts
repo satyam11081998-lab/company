@@ -3,7 +3,8 @@ import Razorpay from 'razorpay';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { isBillingPeriod, discountedPaise, listMinor } from '@/lib/tier';
-import { currencyOf, type Currency, type Market } from '@/lib/market';
+import { currencyOf, INTL_MARKET_ACTIVE } from '@/lib/market';
+import { checkoutCurrency } from '@/lib/intl-checkout';
 import { marketForCheckout } from '@/lib/market-server';
 import { loadCoupon, checkCoupon, normalizeCode, isValidCodeShape } from '@/lib/coupons';
 import { notifyAdmin } from '@/lib/telegram';
@@ -70,7 +71,8 @@ export async function POST(req: Request) {
     }
 
     // ── Market + currency, decided SERVER-SIDE from the account ─────────
-    // Never from the request body: the client cannot pick its own price list.
+    // Only the account can authorize INR. International selections are
+    // subscriptions only and always use the server's USD/EUR catalogue.
     // `users.market` is locked (0070) — stamped once from the edge IP country +
     // timezone, writable only by the service role. A NULL market (an account
     // that has not loaded a page since 0070) is stamped here from this request.
@@ -79,10 +81,15 @@ export async function POST(req: Request) {
       console.error('[order] market read failed:', mk.error);
       return NextResponse.json({ error: 'Could not start checkout. Please try again.' }, { status: 503 });
     }
-    const market: Market = mk.market;
-    const currency: Currency = currencyOf(market);
-
     const body = await req.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        (body.product != null && !['deck', 'vault', 'rt_pack'].includes(body.product))) {
+      return NextResponse.json({ error: 'Invalid purchase.' }, { status: 400 });
+    }
+    const currency = checkoutCurrency(currencyOf(mk.market), body.internationalCurrency, INTL_MARKET_ACTIVE, body.product);
+    if (!currency) {
+      return NextResponse.json({ error: 'Invalid international checkout. Please reload pricing.' }, { status: 400 });
+    }
     // `product` selects a Deck Vault purchase ('deck' = one deck ₹99,
     // 'vault' = whole vault ₹499). Absent → a Lite/Pro subscription (unchanged).
     const product = typeof body.product === 'string' ? body.product : null;
@@ -152,7 +159,7 @@ export async function POST(req: Request) {
       if (!isBillingPeriod(period)) {
         return NextResponse.json({ error: 'Invalid billing period specified' }, { status: 400 });
       }
-      // Minor units (paise / cents) in the ACCOUNT's currency. For India this
+      // Minor units (paise / cents) in the validated currency. For India this
       // is byte-identical to the old `priceFor(tier, period) * 100`.
       amount = listMinor(tier as 'lite' | 'pro', period, currency);
       notes = { tier, period, user_id: user.id };
@@ -160,7 +167,8 @@ export async function POST(req: Request) {
       // notes object is exactly what it always was.
       if (currency !== 'INR') {
         notes.currency = currency;
-        notes.market = market;
+        notes.market = currency === 'USD' ? 'US' : 'EU';
+        notes.account_market = mk.market;
       }
 
       // Optional coupon. Fully backward-compatible: a missing coupon leaves the
@@ -213,7 +221,7 @@ export async function POST(req: Request) {
       if (currency !== 'INR') {
         // Most likely cause: International Payments not yet activated on the
         // Razorpay account (Dashboard → Settings → International payments).
-        console.error('[order] international order create failed:', e);
+        console.error('[order] international order create failed', currency);
         await notifyAdmin(
           `⚠️ MECE: a ${currency} order failed to create for ${user.email || user.id} (${notes.tier}). ` +
           `Check that International Payments is enabled on Razorpay.`,
@@ -224,6 +232,10 @@ export async function POST(req: Request) {
         );
       }
       throw e;
+    }
+
+    if (!order?.id || order.currency !== currency || Number(order.amount) !== amount) {
+      return NextResponse.json({ error: 'Payment provider returned an unexpected order.' }, { status: 502 });
     }
 
     // Log the attempt (audit trail + the counter the abuse guard reads above).
@@ -257,9 +269,9 @@ export async function POST(req: Request) {
     // the browser). Sent with the order so checkout always opens with the key
     // that created this order — no separate NEXT_PUBLIC_ setting to forget
     // (it was missing on Vercel, 2026-10-08). The secret never leaves here.
-    return NextResponse.json({ ...order, key_id: process.env.RAZORPAY_KEY_ID });
-  } catch (err: any) {
-    console.error("Razorpay Create Order Error:", err);
+    return NextResponse.json({ id: order.id, currency, amount, key_id: process.env.RAZORPAY_KEY_ID });
+  } catch {
+    console.error("Razorpay Create Order Error");
     return NextResponse.json(
       { error: 'Failed to create payment order' },
       { status: 500 }

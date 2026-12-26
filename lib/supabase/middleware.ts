@@ -252,7 +252,7 @@ export async function updateSession(request: NextRequest) {
   // real account. They must be allowed to reach the form.
   //
   // An explicit, same-site ?next= wins (2026-10-08): the US pricing page sends
-  // "Get Pro" to /signup?next=/upgrade, and an already-signed-in visitor was
+  // "Get Pro" to /signup with the selected checkout path, and a signed-in visitor was
   // bounced to /dashboard instead of the checkout they clicked for.
   if (user && !user.is_anonymous && isAuthPage) {
     const wanted = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/dashboard');

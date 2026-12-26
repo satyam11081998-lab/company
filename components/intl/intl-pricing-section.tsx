@@ -10,8 +10,8 @@ import type { BillingPeriod } from '@/lib/billing';
  * currency is resolved on the client: dollars by default, euros when the
  * middleware placed this browser in Europe (the readable `mece_rg` cookie).
  * The visitor can flip between the two — both are international prices; the
- * India price list is never rendered on this surface. What checkout actually
- * charges is decided server-side from the account's locked market.
+ * selected currency travels with the plan through authentication. The server
+ * prices that selection from its own international catalogue.
  */
 export default function IntlPricingSection() {
   const [period, setPeriod] = useState<BillingPeriod>('monthly');

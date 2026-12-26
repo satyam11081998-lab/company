@@ -102,6 +102,10 @@ export async function POST(req: Request) {
       // so it cannot be spoofed. Same money rigor as the tier path: confirm the
       // payment is real + captured + the exact expected amount before granting.
       const product = typeof order?.notes?.product === 'string' ? order.notes.product : null;
+      if (order?.id !== razorpay_order_id || order?.notes?.user_id !== user.id ||
+          (product !== null && !['deck', 'vault', 'rt_pack'].includes(product))) {
+        return NextResponse.json({ error: 'Order is not valid for this account.' }, { status: 403 });
+      }
       if (product === 'deck' || product === 'vault') {
         const expectedPaise = (product === 'vault' ? DECK_VAULT_PRICE_INR : DECK_SINGLE_PRICE_INR) * 100;
         if (Number(order.amount) !== expectedPaise) {
@@ -254,7 +258,7 @@ export async function POST(req: Request) {
       const couponCode = typeof order?.notes?.coupon === 'string' ? order.notes.coupon : '';
       let couponRow: CouponRow | null = null;
       // The ORDER's currency, as Razorpay recorded it — server truth, set by
-      // /order from the account's locked market. INR orders are unchanged.
+      // /order from the account or an explicit international plan.
       const currency = orderCurrency(order);
       if (!currency) {
         return NextResponse.json({ error: 'Unsupported order currency' }, { status: 400 });
@@ -276,7 +280,7 @@ export async function POST(req: Request) {
       if (Number(order.amount) !== expectedPaise) {
         return NextResponse.json({ error: 'Paid amount does not match the selected plan' }, { status: 400 });
       }
-      if (order.notes && order.notes.tier && order.notes.tier !== tier) {
+      if (order.notes.tier !== tier) {
         return NextResponse.json({ error: 'Plan mismatch' }, { status: 400 });
       }
 
@@ -294,7 +298,7 @@ export async function POST(req: Request) {
       } catch {
         return NextResponse.json({ error: 'Payment could not be verified with Razorpay' }, { status: 400 });
       }
-      if (!payment || payment.order_id !== razorpay_order_id) {
+      if (!payment || payment.id !== razorpay_payment_id || payment.order_id !== razorpay_order_id) {
         return NextResponse.json({ error: 'Payment does not belong to this order' }, { status: 400 });
       }
       if (payment.status !== 'captured') {
@@ -303,7 +307,7 @@ export async function POST(req: Request) {
       if (Number(payment.amount) !== expectedPaise) {
         return NextResponse.json({ error: 'Captured amount does not match the selected plan' }, { status: 400 });
       }
-      if (String(payment.currency || currency).toUpperCase() !== currency) {
+      if (orderCurrency(payment) !== currency) {
         return NextResponse.json({ error: 'Captured currency does not match the order' }, { status: 400 });
       }
 

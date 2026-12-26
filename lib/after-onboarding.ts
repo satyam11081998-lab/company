@@ -1,3 +1,5 @@
+import { isCheckoutPath } from './intl-checkout';
+
 /**
  * Where a brand-new account goes after onboarding (2026-10-07).
  *
@@ -10,17 +12,12 @@
  *   /upgrade       the checkout they clicked a paid plan for.
  * Anything else (the dashboard, "/") keeps the usual post-onboarding landing.
  *
- * Pure and dependency-free so the Edge middleware, the onboarding page and the
- * onboarding form all apply the SAME rule. Strict on purpose: a single path
- * segment of id characters, no query string, so it can never be bent into an
- * open redirect.
+ * Shared by middleware, the onboarding page and form. Only explicit internal
+ * paths with validated segments survive. No query strings or remote URLs.
  */
 export function isReturnDestination(path: string | null | undefined): path is string {
   if (typeof path !== 'string') return false;
-  // /upgrade (exactly): someone who signed up by clicking a paid plan
-  // ("Get Pro" on the US pricing page → /signup?next=/upgrade) lands on the
-  // checkout after onboarding, not on the dashboard (2026-10-08).
-  return path === '/upgrade' || /^\/(results|cases)\/[A-Za-z0-9_-]{1,80}$/.test(path);
+  return path === '/upgrade' || isCheckoutPath(path) || /^\/(results|cases)\/[A-Za-z0-9_-]{1,80}$/.test(path);
 }
 
 /** sessionStorage key the solve screen parks the return path under. */

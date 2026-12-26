@@ -73,6 +73,10 @@ export default function UpgradePage() {
         throw new Error(data.error || "Failed to create order");
       }
 
+      if (data.currency !== 'INR') {
+        throw new Error("Currency changed. Please reload pricing before paying.");
+      }
+
       // 2. Open Razorpay checkout
       const options = {
         key: data.key_id || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
@@ -88,7 +92,7 @@ export default function UpgradePage() {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
+                razorpay_order_id: data.id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
                 tier: target,
