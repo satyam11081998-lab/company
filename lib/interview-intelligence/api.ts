@@ -205,9 +205,17 @@ export interface AiRoutingStage {
   chain: { provider: string; model: string; configured: boolean }[];
 }
 
+export interface AiRoutingPresetMeta {
+  label: string;
+  provider: string | null;
+  model: string | null;
+  configured: boolean;
+}
+
 export interface AiRouting {
   stages: AiRoutingStage[];
   presets: Record<string, string>;
+  preset_meta?: Record<string, AiRoutingPresetMeta>;
   providers: Record<string, boolean>;
   gemini_model: string;
 }

@@ -25,6 +25,8 @@ type Feature = {
   default: string;
   current: string;
   model: string | null;
+  models?: Record<string, string>;
+  provider_labels?: Record<string, string>;
   groq_available: boolean;
   /** additive: per-provider key presence, so a provider with no key is shown disabled
    *  instead of failing on click. Optional — an older backend simply omits it. */
@@ -39,6 +41,17 @@ const PROVIDER_LABEL: Record<string, string> = {
   google: 'Google',
   realtime: 'Realtime',
   pipeline: 'Pipeline',
+  openai_gpt63_astra: 'GPT-6.3 Astra',
+  openai_gpt62_sol: 'GPT-6.2 Sol',
+  openai_gpt6_luna: 'GPT-6 Luna',
+  openai_gpt56_sol: 'GPT-5.6 Sol',
+  openai_gpt55: 'GPT-5.5',
+  openai_gpt41: 'GPT-4.1',
+  openai_gpt4o: 'GPT-4o',
+  gemini_4_carbon: 'Gemini 4 Carbon',
+  gemini_4_neon: 'Gemini 4 Neon',
+  gemini_4_hydrogen: 'Gemini 4 Hydrogen',
+  gemini_38_flash: 'Gemini 3.8 Flash',
 };
 
 // Rough $/unit note per provider, shown as a hint so the toggle carries context.
@@ -160,7 +173,9 @@ export default function AiProvidersPage() {
                     <p className="mt-1 pl-6 text-xs text-muted-foreground">
                       Live model: <code className="text-[11px]">{f.model || '—'}</code>
                       {f.current !== f.default && (
-                        <span className="ml-2 text-amber-600">· overridden (default {PROVIDER_LABEL[f.default]})</span>
+                        <span className="ml-2 text-amber-600">
+                          · overridden (default {f.provider_labels?.[f.default] || PROVIDER_LABEL[f.default] || f.default})
+                        </span>
                       )}
                     </p>
                   </div>
@@ -169,36 +184,74 @@ export default function AiProvidersPage() {
                     {saving === f.feature && (
                       <Loader2 className="mr-1 h-4 w-4 animate-spin text-muted-foreground" />
                     )}
-                    {f.providers.map((p) => {
-                      const active = f.current === p;
-                      // A provider with no API key on the backend is shown disabled
-                      // rather than failing on click. Falls back to the old
-                      // groq-only check when the backend predates `available`.
-                      const keyMissing =
-                        f.available ? f.available[p] === false : p === 'groq' && !f.groq_available;
-                      const disabled = locked || saving === f.feature || keyMissing;
-                      return (
-                        <button
-                          key={p}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => !active && setProvider(f.feature, p)}
-                          title={
-                            keyMissing
-                              ? `${PROVIDER_LABEL[p] || p} has no API key configured on the backend`
-                              : PROVIDER_NOTE[p]
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-                            active
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'border-border bg-background text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground'
-                          }`}
+                    {f.providers.length > 4 ? (
+                      <>
+                        <select
+                          aria-label={`Model for ${f.label}`}
+                          value={f.current}
+                          disabled={locked || saving === f.feature}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            if (next !== f.current) setProvider(f.feature, next);
+                          }}
+                          className="h-9 max-w-[20rem] rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
                         >
-                          {active ? <CircleDot className="h-3.5 w-3.5" /> : p === 'openai' ? null : <Zap className="h-3.5 w-3.5" />}
-                          {PROVIDER_LABEL[p] || p}
-                        </button>
-                      );
-                    })}
+                          {f.providers.map((p) => {
+                            const keyMissing =
+                              f.available ? f.available[p] === false : p === 'groq' && !f.groq_available;
+                            const label = f.provider_labels?.[p] || PROVIDER_LABEL[p] || p;
+                            return (
+                              <option key={p} value={p} disabled={keyMissing && p !== f.current}>
+                                {label}
+                                {p === f.default ? ' (default)' : ''}
+                                {keyMissing ? ' — no API key' : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        {f.current !== f.default && (
+                          <button
+                            type="button"
+                            disabled={saving === f.feature}
+                            onClick={() => setProvider(f.feature, f.default)}
+                            className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-40"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      f.providers.map((p) => {
+                        const active = f.current === p;
+                        // A provider with no API key on the backend is shown disabled
+                        // rather than failing on click. Falls back to the old
+                        // groq-only check when the backend predates `available`.
+                        const keyMissing =
+                          f.available ? f.available[p] === false : p === 'groq' && !f.groq_available;
+                        const disabled = locked || saving === f.feature || keyMissing;
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => !active && setProvider(f.feature, p)}
+                            title={
+                              keyMissing
+                                ? `${PROVIDER_LABEL[p] || p} has no API key configured on the backend`
+                                : PROVIDER_NOTE[p]
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                              active
+                                ? 'border-primary bg-primary text-primary-foreground'
+                                : 'border-border bg-background text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground'
+                            }`}
+                          >
+                            {active ? <CircleDot className="h-3.5 w-3.5" /> : p === 'openai' ? null : <Zap className="h-3.5 w-3.5" />}
+                            {PROVIDER_LABEL[p] || p}
+                          </button>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 

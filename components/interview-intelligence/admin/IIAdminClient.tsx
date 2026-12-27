@@ -374,6 +374,7 @@ const isObjectFlag = (v: unknown) => typeof v === 'object' && v !== null && !Arr
 
 /* ------------------------------------------------------------------ AI routing */
 const PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', gemini: 'Gemini', groq: 'Groq', anthropic: 'Anthropic', simulated: 'Simulator' };
+const PRIMARY_STAGE_IDS = new Set(['interviewer', 'turn_analyzer']);
 
 function RoutingTab() {
   const { data, error, reload, setError } = useLoad(iiAdmin.aiRouting);
@@ -391,53 +392,77 @@ function RoutingTab() {
 
   if (!view) return error ? <ErrorNote error={error} onRetry={reload} /> : <Spinner />;
   const keys = Object.entries(view.providers).filter(([, on]) => on).map(([p]) => PROVIDER_NAMES[p] || p);
+  const primaryStages = view.stages.filter((st) => PRIMARY_STAGE_IDS.has(st.id));
+  const otherStages = view.stages.filter((st) => !PRIMARY_STAGE_IDS.has(st.id));
+
+  const renderStage = (st: AiRouting['stages'][number]) => (
+    <li key={st.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{st.label}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground" title={st.chain.map((c) => `${c.provider}:${c.model}`).join(' → ')}>
+          {st.chain.map((c, i) => (
+            <span key={i}>
+              {i > 0 && ' → '}
+              <span className={c.configured ? '' : 'line-through opacity-60'}>{PROVIDER_NAMES[c.provider] || c.provider} <span className="font-mono">{c.model}</span></span>
+            </span>
+          ))}
+          {st.env_override && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">pinned by II_MODEL_ROUTES</span>}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 sm:justify-end">
+        <select value={st.current} disabled={saving === st.id || st.env_override} aria-label={`Model for: ${st.label}`}
+          onChange={(e) => change(st.id, e.target.value)}
+          className="h-8 max-w-[20rem] rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+          {Object.entries(view.presets).map(([id, label]) => {
+            const meta = view.preset_meta?.[id];
+            const missingKey = meta ? !meta.configured : false;
+            return (
+              <option key={id} value={id} disabled={missingKey && id !== st.current}>
+                {label}{id === st.default ? ' (default)' : ''}{missingKey ? ' — no API key' : ''}
+              </option>
+            );
+          })}
+        </select>
+        {st.current !== st.default && (
+          <Button size="sm" variant="ghost" disabled={saving === st.id} onClick={() => change(st.id, 'default')}>Reset</Button>
+        )}
+        {saving === st.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
+      </div>
+    </li>
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <ErrorNote error={error} />
       <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
         <p>
-          Which model does each step of an interview. Reading documents and light checks run on <strong className="text-foreground">Gemini</strong> (free
-          tier; OpenAI takes over by itself if Gemini is busy, rate-limited or not set up). Steps that need judgement — following
-          up on answers, extracting evidence, scoring, the feedback report — run on <strong className="text-foreground">OpenAI</strong>.
-          Changes apply to the next model call; nothing restarts.
+          Switch any interview step between <strong className="text-foreground">OpenAI (GPT-6.3 Astra, GPT-6.2 Sol, GPT-5.6 Sol, GPT-5.5, GPT-4.1, GPT-4o)</strong>,{' '}
+          <strong className="text-foreground">Anthropic (Claude Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5)</strong>,{' '}
+          <strong className="text-foreground">Google (Gemini 4 Carbon/Neon/Hydrogen, 3.8 Flash)</strong>, and <strong className="text-foreground">Groq</strong>.
+          Every preset falls back to OpenAI automatically on error. Changes apply to the next model call; nothing restarts.
         </p>
         <p className="mt-2">
-          Keys on the server: {keys.length ? keys.join(', ') : 'none (the simulator answers)'}. Gemini model: <span className="font-mono">{view.gemini_model}</span>.
+          Keys on the server: {keys.length ? keys.join(', ') : 'none (the simulator answers)'}. Gemini default: <span className="font-mono">{view.gemini_model}</span>.
           {' '}On Gemini’s free tier Google may use what is sent to improve its products; contact details and protected attributes are removed
           from documents before any model sees them, names and employers are not.
         </p>
       </div>
-      <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-        {view.stages.map((st) => (
-          <li key={st.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{st.label}</p>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground" title={st.chain.map((c) => `${c.provider}:${c.model}`).join(' → ')}>
-                {st.chain.map((c, i) => (
-                  <span key={i}>
-                    {i > 0 && ' → '}
-                    <span className={c.configured ? '' : 'line-through opacity-60'}>{PROVIDER_NAMES[c.provider] || c.provider} <span className="font-mono">{c.model}</span></span>
-                  </span>
-                ))}
-                {st.env_override && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">pinned by II_MODEL_ROUTES</span>}
-              </p>
-            </div>
-            <div className="flex items-center gap-2 sm:justify-end">
-              <select value={st.current} disabled={saving === st.id || st.env_override} aria-label={`Model for: ${st.label}`}
-                onChange={(e) => change(st.id, e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-                {Object.entries(view.presets).map(([id, label]) => (
-                  <option key={id} value={id}>{label}{id === st.default ? ' (default)' : ''}</option>
-                ))}
-              </select>
-              {st.current !== st.default && (
-                <Button size="sm" variant="ghost" disabled={saving === st.id} onClick={() => change(st.id, 'default')}>Reset</Button>
-              )}
-              {saving === st.id && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
-            </div>
-          </li>
-        ))}
-      </ul>
+
+      {primaryStages.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Conversation &amp; Analysis</h3>
+          <ul className="divide-y divide-border rounded-xl border border-navy/25 bg-card">
+            {primaryStages.map(renderStage)}
+          </ul>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Other interview stages</h3>
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {otherStages.map(renderStage)}
+        </ul>
+      </div>
     </div>
   );
 }
