@@ -1,3 +1,5 @@
+import PracticeReview from '@/components/practice/practice-review';
+import { loadReview } from '@/lib/practice/review-data';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -54,7 +56,7 @@ export default async function TranscriptPage({ params }: { params: { attemptId: 
       .from('attempt_messages')
       .select('id, role, kind, content, is_clarification, created_at')
       .eq('attempt_id', params.attemptId)
-      .order('created_at', { ascending: true }),
+      .order('created_at', { ascending: true }).order('id'),
   ]);
 
   const attempt = attemptRes.data as {
@@ -73,10 +75,13 @@ export default async function TranscriptPage({ params }: { params: { attemptId: 
 
   if (!attempt || attempt.user_id !== user.id) notFound();
 
+  const { data: submission } = attempt.submission_id ? await supabase.from('submissions')
+    .select('ranked').eq('id', attempt.submission_id).eq('user_id', user.id).maybeSingle() : { data: null };
   const messages = ((messagesRes.data ?? []) as Msg[]).filter((m) => m.content);
   // The closing recommendation is rendered as its own block below, not as the
   // last chat bubble — it is a deliverable, not a turn in the conversation.
   const turns = messages.filter((m) => m.kind !== 'recommendation');
+  const review = attempt.submission_id ? await loadReview(attempt.attempt_id, user.id, turns) : null;
   const recommendation =
     attempt.final_recommendation ??
     messages.find((m) => m.kind === 'recommendation')?.content ??
@@ -109,17 +114,19 @@ export default async function TranscriptPage({ params }: { params: { attemptId: 
           </p>
         </header>
 
-        {attempt.score != null && attempt.submission_id && (
+        {attempt.submission_id && (
           <Link href={`/results/${attempt.submission_id}`} className="mt-5 block group">
             <Card className="flex items-center justify-between p-4 transition-colors group-hover:border-primary/40">
               <div>
-                <p className="text-small font-semibold text-foreground">Scored {attempt.score}/100</p>
-                <p className="text-[12px] text-muted-foreground">Open the full breakdown and model approaches</p>
+                <p className="text-small font-semibold text-foreground">{submission?.ranked === false ? 'Learning completed' : submission?.ranked && attempt.score != null ? 'Scored ' + attempt.score + '/100' : 'Review complete'}</p>
+                <p className="text-[12px] text-muted-foreground">See feedback and approaches</p>
               </div>
               <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
             </Card>
           </Link>
         )}
+
+        {review && <PracticeReview key={review.attemptId} review={review} history title={attempt.case_title} sizing={attempt.case_type === 'guesstimate'} />}
 
         <section className="mt-6 space-y-3" aria-label="Conversation">
           {turns.length === 0 && (
@@ -140,7 +147,7 @@ export default async function TranscriptPage({ params }: { params: { attemptId: 
               );
             }
             return (
-              <div key={m.id} className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
+              <div key={m.id} id={"turn-" + m.id} style={{scrollMarginTop: "6rem"}} className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
                 <div
                   className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
                     isUser ? 'bg-primary/10 text-primary' : 'bg-navy/10 text-navy dark:bg-navy-mid dark:text-navy-foreground'
@@ -156,6 +163,11 @@ export default async function TranscriptPage({ params }: { params: { attemptId: 
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{withBold(m.content || '')}</p>
+                  {isUser && review?.frames.some(f => f.message === m.id) && (
+                    <a href={'#map-' + m.id} className="mt-2 inline-block text-small font-semibold underline underline-offset-4">
+                      Replay this step
+                    </a>
+                  )}
                   {m.is_clarification && (
                     <span
                       className={`mt-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${

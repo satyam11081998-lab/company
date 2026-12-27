@@ -1,33 +1,32 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-10-17 17:32 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-27 14:48 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** main (frontend) / main (backend)
+**Branch:** feat/aspirant-practice (frontend) / feat/aspirant-practice (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-10-17 17:32 UTC
+**Last sync:** 2026-12-27 14:48 UTC
 
 ## Last 5 commits — frontend
-- 5afd4b9 feat(admin): arena Current vs New -- the live backend and the candidate side by side (SatyamSK, 2026-10-17)
-- 82b451e chore(brain): sync state (SatyamSK, 2026-10-16)
-- 77f7fea feat(admin): arena case picker searches the whole library; "Candidate view" (SatyamSK, 2026-10-16)
-- 2bdd2ef chore(brain): sync state (SatyamSK, 2026-10-16)
-- 48532cf feat(admin): arena panes read like the real solve chat, and show what users get (SatyamSK, 2026-10-16)
+- bf608ad Offer optional coaching from a related check and test practice migrations in PostgreSQL (Codex, 2026-12-27)
+- 990ec4b Keep the current non-India USD checkout on the practice branch (Codex, 2026-12-27)
+- 8cdf491 Refresh project brain after follow-up practice and CV note changes (Codex, 2026-12-27)
+- ce31581 Connect private revisions to follow-up practice and preserve first answers (Codex, 2026-12-27)
+- 582f91d Refresh project brain with local frontend and backend practice commits (Codex, 2026-12-27)
 
 ## Last 5 commits — backend
-- 7512689 feat(arena): /admin/arena/case -- the brief and opening note for the Current vs New panel (SatyamSK, 2026-10-17)
-- 12f0488 feat(arena): Current vs New -- one turn on THIS build's engine, voice path, shared judge (SatyamSK, 2026-10-17)
-- 3093691 feat(arena): the branch arm is the whole branch, and any case can be picked (SatyamSK, 2026-10-16)
-- a0dc775 feat(arena): each pane is what the candidate would actually receive (SatyamSK, 2026-10-16)
-- 12d59d5 feat(arena): admin interviewer arena, with NO change to the live interviewer (SatyamSK, 2026-10-14)
+- 8145bc5 Exercise learning and voice in isolated fixtures without live providers (Codex, 2026-12-27)
+- 1631f6b Clarify which example figures a student should replace in a CV draft (Codex, 2026-12-27)
+- 9cc3f49 Trace practice map changes, check arithmetic units and disclose suggested CV figures (Codex, 2026-12-27)
+- db9b73b Auto-publish up to 4 insights/day without Telegram approval and sharpen AEO prompts (SatyamSK, 2026-12-27)
+- 574c4a5 Ground news and abstract GD briefs with live web reading links, past-present-future timeline, voices, and related topics (SatyamSK, 2026-12-24)
 
 ## Open feature branches (not merged into main)
-- origin/feat/cloud-run
-- origin/feat/unified-interviewer-brain
+- (none)
 
 ## Per-feature status (mirror of LEDGER.md)
 | Feature | Owner brain | Branch | Status |
 | --- | --- | --- | --- |
-| **Case interviewer (text, V12)** | any | main | **LIVE** — V12 response functions; interviewer on gpt-4o-mini via admin override (2026-10-01) |
+| **Case interviewer (text, V12)** | any | main | **LIVE** — V12 response functions; interviewer on gpt-4o-mini via admin override (2026-10-01). **2026-10-29: Interview / Whiteboard modes** — `attempts.teaching_policy` (migration 0076) is chosen by the candidate at start and is immutable; the `exam` persona is new. Until then `build_adaptive_interviewer_messages` accepted `teaching_policy` and never read it, and both turn routes took it from `cases.teaching_policy` (default `coached`) — so **every attempt ever made ran coached**, which is why the interviewer read as over-helpful |
 | **Unified interviewer brain** | any | feat/unified-interviewer-brain | **IN PROGRESS** — both repos, behind `INTERVIEWER_BRAIN` (default off), last commit 2026-10-01, not merged |
 | **Scoring (holistic + backstop + figures + exemplars)** | any | main | **LIVE**; exemplar bank DORMANT until `migrations/2026-09-12_case_exemplars.sql` runs and entries are approved |
 | **Learning model / skill profile** | any | main | **BETA** — data written; coached UI controls flag-gated (migrations 0066–0068) |

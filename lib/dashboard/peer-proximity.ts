@@ -77,7 +77,7 @@ export async function getPeerProximity(
   try {
     const { data: subs } = await supabase
       .from('case_attempts')
-      .select('submissions(score)')
+      .select('submissions!inner(score)').eq('submissions.ranked', true)
       .eq('user_id', (behind as any).id)
       .eq('is_first_attempt', true)
       .gte('created_at', since);

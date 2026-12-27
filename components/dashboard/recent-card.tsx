@@ -9,7 +9,8 @@ interface RecentItem {
   id: string;
   title: string;
   domain: string;
-  score: number;
+  score: number | null;
+  learning?: boolean;
   when: string;
   duration: string;
 }
@@ -84,8 +85,8 @@ export function RecentCard({ u }: RecentCardProps) {
                   width: 32,
                   height: 32,
                   borderRadius: 7,
-                  background: c.score >= 75 ? 'var(--green-soft)' : c.score >= 60 ? 'var(--bg-2)' : 'var(--amber-soft)',
-                  color: c.score >= 75 ? 'var(--green)' : c.score >= 60 ? 'var(--ink)' : 'var(--amber)',
+                  background: c.score == null ? 'var(--bg-2)' : c.score >= 75 ? 'var(--green-soft)' : c.score >= 60 ? 'var(--bg-2)' : 'var(--amber-soft)',
+                  color: c.score == null ? 'var(--ink-3)' : c.score >= 75 ? 'var(--green)' : c.score >= 60 ? 'var(--ink)' : 'var(--amber)',
                   display: 'grid',
                   placeItems: 'center',
                   fontFamily: 'var(--ff-mono)',
@@ -93,12 +94,12 @@ export function RecentCard({ u }: RecentCardProps) {
                   fontWeight: 600,
                 }}
               >
-                {c.score}
+                {c.learning ? 'L' : c.score ?? '·'}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                 <span style={{ fontSize: 13, color: 'var(--ink)' }}>{c.title}</span>
                 <span style={{ fontSize: 10.5, color: 'var(--ink-4)' }}>
-                  {c.domain} · {c.when} · {c.duration}
+                  {c.learning && 'Learning · '}{c.domain} · {c.when}{c.duration && ' · ' + c.duration}
                 </span>
               </div>
               <ChevR className="ico-sm" style={{ color: 'var(--ink-4)' }} />

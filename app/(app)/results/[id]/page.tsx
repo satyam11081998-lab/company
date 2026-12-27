@@ -1,3 +1,6 @@
+import PracticeReview from '@/components/practice/practice-review';
+import { loadReview } from '@/lib/practice/review-data';
+import { linkExchanges, consistentFlags, learningText } from '@/lib/practice/review';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -87,7 +90,7 @@ export default async function ResultPage({ params }: { params: { id: string } })
   const redFlags = feedback.red_flags || [];
   const modelAnswer = feedback.model_answer || '';
   const approaches = feedback.approaches;
-  const yourLine = approaches?.your_line;
+  const proposed = approaches?.your_line;
   const topCandidate = approaches?.top_candidate;
   const thirdAngle = approaches?.third_angle;
   const validity = feedback.validity;
@@ -232,10 +235,19 @@ export default async function ResultPage({ params }: { params: { id: string } })
   // absent on a pre-migration database — the deck just omits the link then.
   const attemptId = (submission as unknown as { attempt_id?: string | null }).attempt_id ?? null;
 
+  const review = attemptId ? await loadReview(attemptId, authUser.id) : null;
+  const exchanges = linkExchanges(proposed?.exchanges, review?.turns || []);
+  const yourLine = exchanges.length ? { title: 'A closer look at your words', exchanges } : undefined;
+  const focus = ranked ? undefined : {
+    strength: [...dimRows].sort((a,b) => b.pct - a.pct)[0]?.label || 'Review your reasoning',
+    gap: [...dimRows].sort((a,b) => a.pct - b.pct)[0]?.label || 'Choose a step',
+  };
+  const flags = consistentFlags(redFlags, dimRows.some(d => d.key === 'arithmetic' && d.pct === 1));
+
   return (
     <div className="min-h-screen bg-muted">
       <main className="container max-w-6xl py-10">
-        <TrackPageAction action="view_results" category="case" label={ranked ? `Score: ${score}/100` : 'Learning mode run (not ranked)'} value={{ submission_id: params.id, score, ranked, is_guesstimate: isGuesstimate, attempt_id: attemptId }} />
+        <TrackPageAction action="view_results" category="case" label={ranked ? `Score: ${score}/100` : 'Learning mode run (not ranked)'} value={{ submission_id: params.id, ...(ranked ? { score } : {}), ranked, is_guesstimate: isGuesstimate, attempt_id: attemptId }} />
 
         {newBadges.length > 0 && (
           <Card className="mb-6 border-primary/20 bg-primary/[0.03] p-5">
@@ -251,21 +263,22 @@ export default async function ResultPage({ params }: { params: { id: string } })
         )}
 
         <ResultsDeck
-          score={score}
+          score={ranked ? score : 0}
+          focus={focus}
           scale={100}
-          summary={summary}
+          summary={ranked ? summary : learningText(summary) || 'Review one decision from your conversation below.'}
           caseTitle={caseTitle}
           caseType={isGuesstimate ? 'guesstimate' : 'case'}
           notScored={notScored}
           ranked={ranked}
           validityReason={validity?.reason ?? null}
-          radar={radar}
-          bars={bars}
-          bridge={bridge}
-          dimensionNotes={dimensionNotes}
-          redFlags={redFlags}
-          strengths={strengths}
-          improvements={improvements}
+          radar={ranked ? radar : []}
+          bars={ranked ? bars : []}
+          bridge={ranked ? bridge : []}
+          dimensionNotes={ranked ? dimensionNotes : []}
+          redFlags={ranked ? flags : []}
+          strengths={ranked ? strengths : strengths.map(learningText).filter(Boolean)}
+          improvements={ranked ? improvements : improvements.map(learningText).filter(Boolean)}
           visuals={visuals}
           lockedFigureKinds={lockedFigureKinds}
           topCandidate={topCandidate}
@@ -275,10 +288,12 @@ export default async function ResultPage({ params }: { params: { id: string } })
           attemptId={attemptId}
           modelAnswer={modelAnswer || null}
           workedSolution={solution}
-          backstop={backstop ?? null}
+          backstop={ranked ? backstop ?? null : null}
         />
 
-        {tier === 'free' && <div className="mt-8"><FirstScorePaywall weakDimLabel={weakDimLabel} /></div>}
+        {review && <PracticeReview key={review.attemptId} review={review} title={caseTitle || ''} sizing={isGuesstimate} />}
+
+        {ranked && !notScored && tier === 'free' && <div className="mt-8"><FirstScorePaywall weakDimLabel={weakDimLabel} /></div>}
 
         {/* GUEST MODE: someone who solved a case before signing up lands HERE
             as their first authenticated page — the score is what they created
@@ -291,11 +306,11 @@ export default async function ResultPage({ params }: { params: { id: string } })
               Go to your dashboard
             </Button>
           </Link>
-          <Link href="/practice?tab=scored">
-            <Button variant="outline">Try another case</Button>
+          <Link href={isGuesstimate ? '/practice?tab=guesstimates' : '/practice?tab=scored'}>
+            <Button variant="outline">{isGuesstimate ? 'Try another guesstimate' : 'Try another case'}</Button>
           </Link>
         </div>
-        <LinkedInFollowPrompt wasDaily={wasDaily} />
+        {ranked && <LinkedInFollowPrompt wasDaily={wasDaily} />}
       </main>
     </div>
   );

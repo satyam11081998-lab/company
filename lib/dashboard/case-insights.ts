@@ -87,7 +87,7 @@ export async function getCaseInsights(
   const [casesRes, subsRes, mineRes] = await Promise.all([
     svc.from('cases').select('id, title, type, difficulty').in('id', caseIds),
     svc.from('submissions')
-      .select('case_id, user_id, score')
+      .select('case_id, user_id, score').eq('ranked', true)
       .in('case_id', caseIds)
       .not('score', 'is', null)
       .order('score', { ascending: false })
@@ -103,7 +103,7 @@ export async function getCaseInsights(
     // bug to own. Their own rows are a tiny, exact, indexed query.
     userId
       ? svc.from('submissions')
-          .select('case_id, score')
+          .select('case_id, score, ranked')
           .eq('user_id', userId)
           .in('case_id', caseIds)
           .not('score', 'is', null)
@@ -112,7 +112,7 @@ export async function getCaseInsights(
 
   const cases = (casesRes.data ?? []) as Array<{ id: string; title: string; type: string | null; difficulty: string | null }>;
   const subs = (subsRes.data ?? []) as SubmissionLite[];
-  const mineRows = ((mineRes as { data?: unknown } | null)?.data ?? []) as Array<{ case_id: string; score: number | null }>;
+  const mineRows = ((mineRes as { data?: unknown } | null)?.data ?? []) as Array<{ case_id: string; score: number | null; ranked: boolean }>;
 
   const entitled = canSeeCaseFigures(user);
 
@@ -127,6 +127,7 @@ export async function getCaseInsights(
   const myBestByCase = new Map<string, number>();
   for (const r of mineRows) {
     attemptedByUser.set(r.case_id, true);
+    if (!r.ranked) continue;
     const v = Number(r.score ?? 0);
     if (Number.isFinite(v)) myBestByCase.set(r.case_id, Math.max(myBestByCase.get(r.case_id) ?? -Infinity, v));
   }

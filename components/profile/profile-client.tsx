@@ -19,7 +19,7 @@ interface Props {
   user: UserRow | null;
   authEmail: string;
   colleges: CollegeRow[];
-  submissions: SubmissionRow[];
+  submissions: (Pick<SubmissionRow, 'id' | 'answer_text' | 'created_at' | 'score'> & { ranked: boolean })[];
   badges: Array<{ id: string; earned_at: string; badges: BadgeRow }>;
 }
 
@@ -539,8 +539,9 @@ export default function ProfileClient({
                 </div>
               </div>
               <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', marginLeft: 12 }}>
-                {s.score ?? '—'}
-                <span style={{ fontSize: 11, color: 'var(--ink-4)', fontWeight: 400 }}>/100</span>
+                {s.ranked === false ? 'Learning' : s.score == null ? 'Review' : <>{s.score}
+                  <span style={{ fontSize: 11, color: 'var(--ink-4)', fontWeight: 400 }}>/100</span>
+                </>}
               </span>
             </Link>
           ))

@@ -36,6 +36,7 @@ export async function getGrowthDeltas(supabase: SupabaseClient, userId: string):
       .from('submissions')
       // Only the score breakdown (JSON path), not each whole feedback record.
       .select('created_at, breakdown:feedback_json->breakdown')
+      .eq('ranked', true)
       .eq('user_id', userId)
       .gte('created_at', d60.toISOString());
 

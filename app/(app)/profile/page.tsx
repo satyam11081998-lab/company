@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getCachedAuthUser, getCachedUserRow } from '@/lib/supabase/auth-cached';
 import type { CollegeRow } from '@/lib/types-onboarding';
-import type { SubmissionRow, BadgeRow } from '@/lib/types';
+import type { BadgeRow } from '@/lib/types';
 import ProfileClient from '@/components/profile/profile-client';
 import SignOutButton from '@/components/sign-out-button';
 
@@ -27,7 +27,7 @@ export default async function ProfilePage() {
     supabase.from('colleges').select('*').eq('is_active', true).order('tier').order('name'),
     supabase
       .from('submissions')
-      .select('*')
+      .select('id, answer_text, created_at, score, ranked')
       .eq('user_id', authUser.id)
       .order('created_at', { ascending: false })
       .limit(20),
@@ -39,7 +39,9 @@ export default async function ProfilePage() {
   ]);
 
   const colleges = (collegesRes.data as CollegeRow[] | null) ?? [];
-  const submissions = (submissionsRes.data as SubmissionRow[] | null) ?? [];
+  const submissions = (submissionsRes.data ?? []).map(s => ({
+    ...s, score: s.ranked ? s.score : null,
+  }));
   const userBadges =
     (badgesRes.data as Array<{ id: string; earned_at: string; badges: BadgeRow }> | null) ?? [];
 

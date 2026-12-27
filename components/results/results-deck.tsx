@@ -55,6 +55,7 @@ export interface ResultsDeckProps {
    * Optional so a results page that predates migration 0076 renders exactly as before.
    */
   ranked?: boolean;
+  focus?: { strength: string; gap: string };
   validityReason?: string | null;
   radar: RadarDatum[];
   bars: DimBar[];
@@ -78,7 +79,7 @@ export interface ResultsDeckProps {
   thirdAngle?: { title?: string; body?: string; insight?: string };
   yourLine?: {
     title?: string;
-    exchanges?: Array<{ you_asked?: string; interviewer_said?: string; stronger_version?: string; why?: string }>;
+    exchanges?: Array<{ turnId?: string; turn?: number; you_asked?: string; interviewer_said?: string; stronger_version?: string; why?: string }>;
   };
   finalRecommendation: string | null;
   attemptId: string | null;
@@ -151,10 +152,10 @@ export default function ResultsDeck(p: ResultsDeckProps) {
 
     // 1 · Verdict
     out.push({
-      id: 'verdict', label: 'Verdict', icon: <Gauge className="h-4 w-4" />,
+      id: 'verdict', label: ranked ? 'Verdict' : 'Review', icon: <Gauge className="h-4 w-4" />,
       render: () => (
         <div>
-          <PanelHeading eyebrow="The verdict" title={p.caseTitle ?? 'Your attempt'} />
+          <PanelHeading eyebrow={ranked ? "The verdict" : "Your feedback"} title={p.caseTitle ?? 'Your attempt'} />
           <div className={ranked ? 'grid items-center gap-8 md:grid-cols-[auto,1fr]' : 'grid gap-8'}>
             {ranked ? (
               <div className="flex flex-col items-center">
@@ -168,12 +169,9 @@ export default function ResultsDeck(p: ResultsDeckProps) {
               </div>
             ) : (
               <div className="rounded-xl border border-border bg-muted/30 p-4">
-                <p className="text-small font-semibold text-foreground">Learning mode run — not scored</p>
+                <p className="text-small font-semibold text-foreground">Learning completed</p>
                 <p className="mt-1 text-small leading-relaxed text-muted-foreground">
-                  You worked this one through with help, so there is no mark and it does not count
-                  toward your ranking. What is below is the part that transfers. Run it as an
-                  Interview when you want the number.
-                </p>
+                  This practice stays out of your ranking. Choose one step below and explain how you would do it differently.</p>
               </div>
             )}
             <div>
@@ -182,19 +180,19 @@ export default function ResultsDeck(p: ResultsDeckProps) {
                 <div className="mt-4 flex gap-3 rounded-xl border border-viz-4/40 bg-viz-4/5 p-4">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-viz-4" />
                   <div>
-                    <p className="text-body font-semibold text-foreground">This wasn&apos;t scored as a real attempt</p>
+                    <p className="text-body font-semibold text-foreground">There was too little case evidence for a full review</p>
                     {p.validityReason && <p className="mt-1 text-small text-muted-foreground">{p.validityReason}</p>}
                   </div>
                 </div>
               )}
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                <Stat label="Strongest" value={p.bars.length ? [...p.bars].sort((a, b) => (b.earned / b.available) - (a.earned / a.available))[0].label.split(' ')[0] : '—'} />
+              <div className={ranked ? 'mt-5 grid gap-3 sm:grid-cols-3' : 'mt-5 grid gap-3 sm:grid-cols-2'}>
+                <Stat label="Strongest" value={p.focus?.strength || (p.bars.length ? [...p.bars].sort((a, b) => (b.earned / b.available) - (a.earned / a.available))[0].label.split(' ')[0] : '—')} />
                 {/* The marks figure is withheld on a Whiteboard run; the NAME of the gap
                     is the useful half and carries no number. */}
                 <Stat label={ranked ? 'Costliest gap' : 'Biggest gap'}
-                  value={p.bridge.length ? [...p.bridge].sort((a, b) => b.lost - a.lost)[0].label.split(' ')[0] : '—'}
+                  value={p.focus?.gap || (p.bridge.length ? [...p.bridge].sort((a, b) => b.lost - a.lost)[0].label.split(' ')[0] : '—')}
                   sub={ranked && p.bridge.length ? `−${Math.round([...p.bridge].sort((a, b) => b.lost - a.lost)[0].lost)} marks` : undefined} />
-                <Stat label="Red flags" value={String(p.redFlags.length)} sub={p.redFlags.length ? 'see scorecard' : 'none raised'} />
+                {ranked && <Stat label="Red flags" value={String(p.redFlags.length)} sub={p.redFlags.length ? 'see scorecard' : 'none raised'} />}
               </div>
             </div>
           </div>
@@ -236,7 +234,7 @@ export default function ResultsDeck(p: ResultsDeckProps) {
     }
 
     // 3 · Where the marks went
-    if (p.bridge.some((b) => b.lost > 0.5)) {
+    if (ranked && p.bridge.some((b) => b.lost > 0.5)) {
       out.push({
         id: 'gaps', label: 'Where marks went', icon: <TrendingDown className="h-4 w-4" />,
         render: () => {
@@ -312,9 +310,7 @@ export default function ResultsDeck(p: ResultsDeckProps) {
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-primary">Pro</p>
                   <p className="mt-2 text-body leading-relaxed text-foreground/85">
                     {p.lockedFigureKinds!.length === 1 ? 'This figure is' : `These ${p.lockedFigureKinds!.length} figures are`}{' '}
-                    the worked answer to the case, drawn from its own numbers. Your score, your scorecard,
-                    where your marks went and the three approaches stay free — this is the case solved.
-                  </p>
+                    a worked example using the case figures. Your own feedback stays free.</p>
                   <Link href="/upgrade?src=results-figures"
                     className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-small font-semibold text-white transition-colors hover:bg-primary-hover">
                     See Pro <ArrowRight className="h-4 w-4" />
@@ -338,17 +334,19 @@ export default function ResultsDeck(p: ResultsDeckProps) {
         render: () => (
           <div>
             <PanelHeading eyebrow="Your line, tightened" title={p.yourLine?.title || 'The same points, said better'}
-              blurb="Your own turns, rewritten the way a strong candidate would have put them." />
+              blurb="Compare your original words with one possible follow-up." />
             <div className="space-y-4">
               {p.yourLine!.exchanges!.map((ex, i) => (
                 <div key={i} className="rounded-xl border border-border bg-card p-4">
+                  {ex.turnId && p.attemptId && <Link className="mb-2 inline-block text-small font-semibold text-primary hover:underline"
+                    href={'/history/' + p.attemptId + '#turn-' + ex.turnId}>Turn {ex.turn} · See context</Link>}
                   {ex.you_asked && <p className="text-small text-muted-foreground"><span className="font-semibold text-foreground/70">You: </span>{ex.you_asked}</p>}
                   {ex.interviewer_said && ex.interviewer_said !== '\u2014' && (
                     <p className="mt-1 text-small text-muted-foreground"><span className="font-semibold text-foreground/70">Interviewer: </span>{ex.interviewer_said}</p>
                   )}
                   {ex.stronger_version && (
                     <p className="mt-2.5 rounded-lg border border-viz-good/30 bg-viz-good/[0.06] px-3 py-2 text-small leading-relaxed text-foreground/85">
-                      <span className="font-semibold text-viz-good">Stronger: </span>{ex.stronger_version}
+                      <span className="font-semibold text-viz-good">Try saying this. </span>{ex.stronger_version}
                     </p>
                   )}
                   {ex.why && <p className="mt-1.5 text-[11px] text-muted-foreground">{ex.why}</p>}

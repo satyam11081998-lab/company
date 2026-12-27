@@ -65,6 +65,7 @@ export async function getSkillGraph(
   const { data: subs } = await supabase
     .from('submissions')
     .select('score, cases!inner(skill_node, skill_cluster)')
+    .eq('ranked', true)
     .eq('user_id', userId)
     .not('cases.skill_node', 'is', null);
 

@@ -17,6 +17,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { starterHint, isCapacityQuestion } from '@/lib/practice/mode';
+import CoachFocus from '@/components/practice/coach-focus';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Loader2, Send, Paperclip, Mic, FileText, ArrowLeft, Award, Menu, Check, X, Lock } from 'lucide-react';
@@ -1191,6 +1193,39 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
     });
   };
 
+  // Both the sidebar and the mobile drawer use the same practice rules.
+  const sizing = caseDetail.type === 'guesstimate';
+  const mismatchedFramework = sizing && isCapacityQuestion(caseDetail.title)
+    && /\b(average price|price per|ticket size|selling price|price x|price ×)\b/i.test(caseDetail.content);
+  const support = (
+    <>
+      {sizing && !mismatchedFramework && (
+        <details className="mt-3">
+          <summary className="cursor-pointer py-2 text-small font-medium text-foreground">Case context</summary>
+          <div className="whitespace-pre-wrap text-small leading-relaxed text-muted-foreground">{renderWithBold(caseDetail.content)}</div>
+        </details>
+      )}
+      {!interview && (
+        <div className="mt-4 border-t border-border pt-4">
+          {!structure && <p className="text-small leading-relaxed text-muted-foreground">Start in your own words. Your map grows here as you explain each step.</p>}
+          <details className="group">
+            <summary className="cursor-pointer py-2.5 text-small font-semibold text-primary">
+              <span className="group-open:hidden">Get a starting hint</span>
+              <span className="hidden group-open:inline">Hide hint</span>
+            </summary>
+            <div className="rounded-lg bg-muted p-3 text-small leading-relaxed text-foreground">
+              {renderWithBold(starterHint(caseDetail.title, caseDetail.type, caseDetail.hint))}
+            </div>
+          </details>
+          {attempt && !isGuest && userIdRef.current && !talkMode && (
+            <CoachFocus key={attempt.attempt_id} userId={userIdRef.current} title={caseDetail.title}
+              kind={caseDetail.type} onDraft={draftFromNode} />
+          )}
+        </div>
+      )}
+    </>
+  );
+
   const structurePanel = (
     <>
       {/* Two different objects: where they are, and what they have built. Drawn apart. */}
@@ -1295,30 +1330,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
               {renderWithBold(caseDetail.content)}
             </div>
           )}
-          {/* Same withholding as the desktop sidebar below — this copy is the mobile
-              drawer, and a hint reachable on a phone is a hint. See the comment there. */}
-          {((caseDetail.hint && !interview) || caseDetail.type === 'guesstimate') && (
-            <details className="group mt-4">
-              <summary className="cursor-pointer select-none text-small font-medium text-primary hover:underline">
-                <span className="group-open:hidden">Show {caseDetail.hint && !interview ? 'hint' : 'framework'}</span>
-                <span className="hidden group-open:inline">Hide {caseDetail.hint && !interview ? 'hint' : 'framework'}</span>
-              </summary>
-              <div className="mt-2 rounded bg-accent px-3 py-2 text-small leading-relaxed text-foreground/80 whitespace-pre-wrap">
-                {caseDetail.type === 'guesstimate' && (
-                  <div className={caseDetail.hint && !interview ? 'mb-3 pb-3 border-b border-border/50' : ''}>
-                    <span className="font-semibold text-foreground uppercase tracking-widest text-micro mb-1 block">Framework / Context</span>
-                    {renderWithBold(caseDetail.content)}
-                  </div>
-                )}
-                {caseDetail.hint && !interview && (
-                  <div>
-                    {caseDetail.type === 'guesstimate' && <span className="font-semibold text-foreground uppercase tracking-widest text-micro mb-1 block">Hint</span>}
-                    {renderWithBold(caseDetail.hint)}
-                  </div>
-                )}
-              </div>
-            </details>
-          )}
+          {support}
         </div>
         {structurePanel}
         {historyPanel && <div className="pt-6 border-t">{historyPanel}</div>}
@@ -1375,40 +1387,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
                 {renderWithBold(caseDetail.content)}
               </div>
             )}
-            {/* INTERVIEW MODE: the stored hint is withheld. The persona refuses to hint,
-                so leaving a "Show hint" disclosure on the same screen would hand over in
-                one click exactly what the interviewer just declined to give — and the
-                run is ranked. The guesstimate FRAMEWORK/CONTEXT is not a hint: it is the
-                case prompt, which a real interviewer repeats on request, so it stays. */}
-            {((caseDetail.hint && !interview) || caseDetail.type === 'guesstimate') && (
-              <details className="group mt-4">
-                <summary className="cursor-pointer select-none text-small font-medium text-primary hover:underline">
-                  {(() => {
-                    const label = caseDetail.hint && !interview ? 'hint' : 'framework';
-                    return (
-                      <>
-                        <span className="group-open:hidden">Show {label}</span>
-                        <span className="hidden group-open:inline">Hide {label}</span>
-                      </>
-                    );
-                  })()}
-                </summary>
-                <div className="mt-2 rounded bg-accent px-3 py-2 text-small leading-relaxed text-foreground/80 whitespace-pre-wrap">
-                  {caseDetail.type === 'guesstimate' && (
-                    <div className={caseDetail.hint && !interview ? "mb-3 pb-3 border-b border-border/50" : ""}>
-                      <span className="font-semibold text-foreground uppercase tracking-widest text-micro mb-1 block">Framework / Context</span>
-                      {renderWithBold(caseDetail.content)}
-                    </div>
-                  )}
-                  {caseDetail.hint && !interview && (
-                    <div>
-                      {caseDetail.type === 'guesstimate' && <span className="font-semibold text-foreground uppercase tracking-widest text-micro mb-1 block">Hint</span>}
-                      {renderWithBold(caseDetail.hint)}
-                    </div>
-                  )}
-                </div>
-              </details>
-            )}
+            {support}
           </div>
           
           {/* The structure they are building, drawn as they talk. Above previous attempts
@@ -1469,7 +1448,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
                  <ClarificationCounter remaining={remaining} quota={attempt.clarification_quota} />
                )}
                <Button size="sm" onClick={() => setSubmitOpen(true)} className="h-8 bg-primary text-primary-foreground hover:bg-primary-hover">
-                 Submit
+                 {interview ? 'Submit' : 'Finish'}
                </Button>
              </div>
            )}
@@ -1547,7 +1526,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
               {quotaExhausted && (
                 <p className="mb-3 rounded-lg border bg-card px-4 py-2 text-small text-foreground/80 shadow-sm text-center">
                   You&rsquo;ve used all {attempt?.clarification_quota} clarification questions. Keep sharing your
-                  structure and calculations &mdash; the interviewer still responds. Hit <span className="font-semibold text-primary cursor-pointer hover:underline" onClick={() => setSubmitOpen(true)}>Submit</span> when ready.
+                  structure and calculations &mdash; the interviewer still responds. Hit <span className="font-semibold text-primary cursor-pointer hover:underline" onClick={() => setSubmitOpen(true)}>{interview ? 'Submit' : 'Finish'}</span> when ready.
                 </p>
               )}
               
@@ -1805,6 +1784,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
 
       {submitOpen && (
         <SubmitDialog
+          interview={interview}
           submitting={submitting}
           onClose={() => setSubmitOpen(false)}
           onConfirm={handleSubmit}
@@ -1822,7 +1802,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
         >
           <div className="w-full max-w-sm rounded-xl border border-primary/20 bg-card p-6 text-center shadow-xl">
             <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
-            <h2 className="mt-3 text-lg font-bold text-foreground">Scoring your answer…</h2>
+            <h2 className="mt-3 text-lg font-bold text-foreground">{interview ? 'Scoring your answer…' : 'Preparing your review…'}</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               Your account is ready. We&apos;re taking you straight to your results.
             </p>
@@ -1842,7 +1822,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
               next={`/cases/${caseId}`}
               onConverted={handleConverted}
               title="Your answer is ready"
-              message="Create a free account to see your score across all six dimensions, with written feedback on each. Everything you just wrote is already saved."
+              message={interview ? 'Create a free account to see your score and written feedback.' : 'Create a free account to revisit your conversation and feedback. Learning stays unranked.'}
             />
             <button
               onClick={() => setSaveWallOpen(false)}
@@ -1977,8 +1957,9 @@ function MessageBubble({ message }: { message: AttemptMessage }) {
 }
 
 function SubmitDialog({
-  submitting, onClose, onConfirm,
+  interview, submitting, onClose, onConfirm,
 }: {
+  interview: boolean;
   submitting: boolean;
   onClose: () => void;
   onConfirm: () => void;
@@ -1986,14 +1967,14 @@ function SubmitDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">
       <Card className="w-full max-w-md p-5">
-        <h2 className="text-h4 font-semibold text-foreground">Submit for scoring?</h2>
+        <h2 className="text-h4 font-semibold text-foreground">{interview ? 'Submit for scoring?' : 'Finish and review?'}</h2>
         <p className="mt-1 text-small text-muted-foreground">
-          Your whole conversation is scored &mdash; the interviewer already has your answer. You won&rsquo;t be able to add to this session after submitting.
+           {interview ? 'Your whole conversation will be scored.' : 'You’ll get written feedback without a score or rank.'} You can revisit this conversation, but you can’t add more turns after finishing.
         </p>
         <div className="mt-5 flex justify-end gap-2 border-t pt-4">
           <Button variant="ghost" onClick={onClose} disabled={submitting}>Cancel</Button>
           <Button onClick={onConfirm} disabled={submitting} className="bg-primary text-primary-foreground hover:bg-primary-hover">
-            {submitting ? (<><Loader2 className="mr-1 h-4 w-4 animate-spin" /> Scoring…</>) : 'Submit'}
+            {submitting ? (<><Loader2 className="mr-1 h-4 w-4 animate-spin" /> {interview ? 'Scoring…' : 'Preparing review…'}</>) : interview ? 'Submit' : 'Finish and review'}
           </Button>
         </div>
       </Card>

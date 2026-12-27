@@ -37,6 +37,7 @@ export async function getCohortActivity(
         users!inner(name, is_guest),
         cases(title, type)
       `)
+      .eq('ranked', true)
       .eq('users.is_guest', false).eq('users.is_admin', false);
     const q = (scoped ? scopeUsersToMarket(base, market, 'users') : base)
       .order('created_at', { ascending: false })

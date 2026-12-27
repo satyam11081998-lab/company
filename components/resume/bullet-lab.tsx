@@ -1,13 +1,7 @@
 'use client';
 
 /**
- * CV Pointer Lab — MECE's strict-fit CV bullet generator.
- *
- * The user describes an achievement (typed or dictated), can add free-form instructions the
- * engine follows strictly, and sets the EXACT character limit their college's placement portal
- * allows per bullet. The engine returns recruiter-ready one-line bullets, each within 95–100% of
- * that limit (never over, never mid-word cut) — or, when the achievement is too vague, ONE
- * clarifying question instead of inventing details. Enforced server-side (FastAPI + OpenAI).
+ * CV Pointer Lab. The achievement is evidence. Notes are style preferences only.
  */
 
 import { useState, useRef } from 'react';
@@ -29,13 +23,13 @@ async function getToken(): Promise<string | undefined> {
 
 function OptionCard({ opt, limit }: { opt: ResumeBulletOption; limit: number }) {
   const [copied, setCopied] = useState(false);
-  const lo = Math.ceil(0.95 * limit);
-  const fits = opt.chars >= lo && opt.chars <= limit;
-  const pct = Math.min(100, Math.round((opt.chars / limit) * 100));
+  const [draft, setDraft] = useState(opt.text);
+  const fits = draft.trim().length > 0 && draft.length <= limit;
+  const pct = Math.min(100, Math.round((draft.length / limit) * 100));
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(opt.text);
+      await navigator.clipboard.writeText(draft.trim());
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     } catch {
@@ -45,7 +39,17 @@ function OptionCard({ opt, limit }: { opt: ResumeBulletOption; limit: number }) 
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/30">
-      <p className="text-body text-foreground">{opt.text}</p>
+      <textarea aria-label="Edit CV draft" rows={3} value={draft}
+        onChange={e => { setCopied(false); setDraft(e.target.value.replace(/[\r\n]+/g, ' ')); }}
+        className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-body text-foreground focus-visible:ring-2 focus-visible:ring-primary" />
+      <p className="mt-2 text-small leading-relaxed text-muted-foreground">
+        <strong className="text-foreground">AI note. </strong>
+        {opt.without_examples && draft === opt.without_examples ? 'Example figures removed. Review your wording before copying.' : opt.rationale}
+      </p>
+      {opt.without_examples && draft === opt.text && (
+        <button type="button" className="mt-1 py-2 text-small font-semibold text-primary hover:underline"
+          onClick={() => { setCopied(false); setDraft(opt.without_examples!); }}>Remove suggested figures</button>
+      )}
       <div className="mt-3 flex items-center gap-3">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <span
@@ -54,18 +58,18 @@ function OptionCard({ opt, limit }: { opt: ResumeBulletOption; limit: number }) 
           />
         </div>
         <span className={`shrink-0 text-micro font-semibold tabular-nums ${fits ? 'text-success' : 'text-warning'}`}>
-          {opt.chars}/{limit}
+          {draft.length}/{limit}
         </span>
         <button
           type="button"
-          onClick={copy}
+          disabled={!fits} onClick={copy}
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border px-2.5 py-1 text-micro font-semibold text-foreground hover:bg-muted"
         >
           {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      {opt.rationale && <p className="mt-2 text-micro text-muted-foreground">{opt.rationale}</p>}
+
     </div>
   );
 }
@@ -89,7 +93,6 @@ export default function BulletLab({
   const dictRef = useRef<DictationHandle>(null);
 
   const clampedLimit = Math.max(40, Math.min(limit || 120, 160));
-  const lo = Math.ceil(0.95 * clampedLimit);
 
   const run = async () => {
     if (exhausted) {
@@ -137,10 +140,9 @@ export default function BulletLab({
               Free preview · {trial.remaining} of {trial.limit} {trial.remaining === 1 ? 'try' : 'tries'} left
             </span>
           )}
-          <h1 className="mt-4 text-h1 text-foreground">Resume bullets that fit the line, exactly.</h1>
+          <h1 className="mt-4 text-h1 text-foreground">Make your contribution clear.</h1>
           <p className="mx-auto mt-3 max-w-xl text-body text-muted-foreground">
-            Tell us what you did and the character limit your placement portal allows. The engine writes a
-            crisp, quantified one-liner that fills 95–100% of that limit — never over, never cut mid-word.
+            Describe your work. Missing figures may appear as editable examples. The AI note identifies them.
           </p>
         </div>
 
@@ -204,9 +206,12 @@ export default function BulletLab({
                 />
               </span>
             </div>
+            <p className="mt-2 text-small leading-relaxed text-muted-foreground">
+              What changed or how many people took part? Include a figure only if you know it. You can leave it out.
+            </p>
             <textarea
               value={achievement}
-              onChange={(e) => setAchievement(e.target.value)}
+              onChange={(e) => { setAchievement(e.target.value); setOptions([]); setClarify(''); }}
               rows={3}
               placeholder="e.g. Led a 4-person team to automate the monthly MIS report, which used to take two days."
               className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -215,21 +220,20 @@ export default function BulletLab({
 
           <label className="mt-4 block">
             <span className="text-micro font-semibold uppercase tracking-wide text-muted-foreground">
-              Notes / instructions <span className="font-normal normal-case text-muted-foreground/70">(optional — it follows these strictly)</span>
+              Style notes <span className="font-normal normal-case text-muted-foreground/70">(optional)</span>
             </span>
             <textarea
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               rows={2}
-              placeholder="e.g. use the number 35% · don't use the word 'led' · keep it finance-flavoured · mention the 4-person team"
+              placeholder="e.g. keep the focus on operations and use plain language"
               className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </label>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-micro text-muted-foreground">
-              Each bullet will land between <span className="font-semibold text-foreground">{lo}</span> and{' '}
-              <span className="font-semibold text-foreground">{clampedLimit}</span> characters.
+              Up to <span className="font-semibold text-foreground">{clampedLimit}</span> characters. Shorter is fine.
             </p>
             <button
               type="button"
@@ -252,7 +256,7 @@ export default function BulletLab({
               <p className="text-small font-semibold text-foreground">One quick question before I write it</p>
               <p className="mt-1 text-body text-foreground">{clarify}</p>
               <p className="mt-2 text-micro text-muted-foreground">
-                Add the answer to your achievement or the notes box above, then generate again.
+                Add the answer to your achievement above, then generate again.
               </p>
             </div>
           </div>
@@ -261,9 +265,9 @@ export default function BulletLab({
         {options.length > 0 && (
           <div className="mt-8 space-y-3">
             <h2 className="text-h3 text-foreground">Pick the one that fits best</h2>
-            {options.map((o, i) => <OptionCard key={i} opt={o} limit={clampedLimit} />)}
+            {options.map((o, i) => <OptionCard key={i + o.text} opt={o} limit={clampedLimit} />)}
             <p className="pt-2 text-micro text-muted-foreground">
-              Tip: paste your strongest one straight into your placement portal — it is already within the limit.
+              Before you copy, check every figure against your records. A shorter, accurate line is fine.
             </p>
           </div>
         )}

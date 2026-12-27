@@ -175,6 +175,7 @@ export interface GeneratedBriefData {
   headline_source_name: string;
   headline_source_url: string;
   headline_thumbnail_url: string | null;
+  headline_published_at?: string | null;
   summary: string;
   gd_type: string;
   likely_questions: string[];

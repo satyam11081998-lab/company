@@ -59,7 +59,7 @@ export default async function CaseDetailPage({ params }: { params: { id: string 
     supabase.from('cases').select('*').eq('id', params.id).maybeSingle(),
     supabase
       .from('case_attempts')
-      .select('*, submissions(score, feedback_json, answer_text, created_at)')
+      .select('*, submissions(score, ranked, answer_text, created_at)')
       .eq('user_id', authUser.id)
       .eq('case_id', params.id)
       .order('attempt_number', { ascending: false })
@@ -80,7 +80,7 @@ export default async function CaseDetailPage({ params }: { params: { id: string 
     CaseAttemptRow & {
       submissions?: {
         score: number | null;
-        feedback_json: unknown;
+        ranked: boolean;
         answer_text: string;
         created_at: string;
       } | null;

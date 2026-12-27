@@ -18,6 +18,7 @@ export async function writeForUser(supabase: SupabaseClient, userId: string): Pr
   const { data: rawSubs } = await supabase
     .from('submissions')
     .select('id, case_id, score, is_first_attempt, created_at, dimension_scores, status, cases(type, difficulty)')
+    .eq('ranked', true)
     .eq('user_id', userId)
     .gte('created_at', fourteenDaysAgo.toISOString());
     

@@ -8,6 +8,7 @@ export interface ActivityItem {
   when: string;          // relative time e.g. "12h"
   duration: string;      // e.g. "15m" (stub for now)
   score: number | null;
+  learning?: boolean;
   // skill_cluster — needed so the constellation side panel can filter
   // "Recent attempts" by the selected node's cluster. Added 2026-06-07.
   cluster: string | null;
@@ -24,7 +25,7 @@ export async function getActivityFeed(supabase: SupabaseClient, userId: string):
     .from('submissions')
     .select(`
       id,
-      score,
+      score, ranked,
       created_at,
       cases ( title, type, skill_cluster )
     `)
@@ -54,8 +55,9 @@ export async function getActivityFeed(supabase: SupabaseClient, userId: string):
       title: sub.cases?.title || 'Unknown Case',
       domain,
       when: whenStr,
-      duration: '15m', // Submissions don't store duration natively yet
-      score: sub.score,
+      duration: '', // No measured duration on this row.
+      score: sub.ranked ? sub.score : null,
+      learning: sub.ranked === false,
       cluster: sub.cases?.skill_cluster ?? null,
     };
   });

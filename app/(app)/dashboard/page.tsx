@@ -1,3 +1,4 @@
+import PracticeReturn from '@/components/practice/practice-return';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -186,7 +187,7 @@ export default async function DashboardPage() {
       // full feedback record of EVERY submission used to be fetched and parsed
       // on each dashboard view; the readiness model, the guesstimate chart and
       // the quota read only the score breakdown, taken here as a JSON path.
-      .select('id, user_id, case_id, score, created_at, breakdown:feedback_json->breakdown, cases(type, difficulty)')
+      .select('id, user_id, case_id, attempt_id, score, ranked, created_at, breakdown:feedback_json->breakdown, cases(type, difficulty, title)')
       .eq('user_id', authUser.id)
       .order('created_at', { ascending: true }),
     supabase
@@ -202,7 +203,7 @@ export default async function DashboardPage() {
       const q = svc
         .from('submissions')
         .select('rubric:feedback_json->>rubric, breakdown:feedback_json->breakdown')
-        .not('feedback_json', 'is', null)
+        .eq('ranked', true).not('feedback_json', 'is', null)
         .limit(100);
       return exclDemo ? q.not('user_id', 'in', exclDemo) : q;
     })(),
@@ -223,6 +224,8 @@ export default async function DashboardPage() {
   // userRow comes from the cached layout call, NOT a fresh query.
   const userRow = layoutUserRow;
   const rawSubs = rawSubsRes.data;
+  const latest = rawSubs?.[rawSubs.length - 1];
+  const lastPractice = latest?.ranked === false && latest.attempt_id ? latest : null;
   const attempts = attemptsRes.data;
 
   const firstByesSub = new Map<string, boolean>(
@@ -234,10 +237,10 @@ export default async function DashboardPage() {
     user_id: s.user_id,
     case_id: s.case_id,
     answer_text: '', // not fetched; nothing on this page reads it
-    score: s.score,
+    score: s.ranked ? s.score : null,
     // Rebuilt from the selected breakdown: every reader on this page uses
     // feedback_json?.breakdown and nothing else.
-    feedback_json: s.breakdown != null ? { breakdown: s.breakdown } : null,
+    feedback_json: s.ranked && s.breakdown != null ? { breakdown: s.breakdown } : null,
     created_at: s.created_at,
     case_type: s.cases?.type ?? null,
     case_difficulty: s.cases?.difficulty ?? null,
@@ -403,6 +406,18 @@ export default async function DashboardPage() {
           </div>
         </div>
       )}
+      {!isGuestSession && <PracticeReturn userId={authUser.id}>
+        {lastPractice && (
+          <section className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
+            <div className="min-w-0 flex-1 basis-64">
+              <p className="text-micro font-semibold uppercase tracking-widest text-muted-foreground">Continue learning</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight">{(lastPractice.cases as unknown as {title?:string})?.title || 'Your last practice session'}</h2>
+              <p className="mt-1 text-small text-muted-foreground">Revisit one assumption and explain it in your own words. No extra attempt needed.</p>
+            </div>
+            <Link href={'/history/' + lastPractice.attempt_id + '#review'} className="rounded-lg bg-primary px-4 py-3 text-small font-semibold text-primary-foreground hover:bg-primary-hover">Review my approach</Link>
+          </section>
+        )}
+      </PracticeReturn>}
       <DashboardClient
         userName={userName}
         points={points}

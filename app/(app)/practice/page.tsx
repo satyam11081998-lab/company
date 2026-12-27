@@ -83,7 +83,7 @@ export default async function PracticePage({
           <h1 className="mt-4 font-display text-[32px] leading-tight text-foreground sm:text-[38px]">The US case bank<span className="text-primary">.</span></h1>
           <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
             {isGuest
-              ? 'Browse every case and market sizing question. Open any one to read it; sign in when you’re ready to solve and get scored.'
+              ? 'Browse every case and market sizing question. Open any one to read it; sign in when you’re ready to choose Learning or Interview mode.'
               : 'Cases and market sizing questions set in US markets, plus a new pair every day. Filter by case type, search, or let the randomizer choose.'}
           </p>
         </header>
@@ -111,7 +111,7 @@ export default async function PracticePage({
           <h1 className="text-h1 text-foreground">Practice</h1>
           <p className="mt-2 text-body text-muted-foreground max-w-2xl">
             {isGuest
-              ? 'Browse every case and guesstimate. Open any one to read it — sign in when you’re ready to solve and get scored.'
+              ? 'Browse every case and guesstimate. Open any one to read it — sign in when you’re ready to choose Learning or Interview mode.'
               : 'Active practice across cases, guesstimates, and case studies. Pick a category or hit the randomizer.'}
           </p>
         </div>

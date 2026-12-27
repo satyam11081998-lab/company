@@ -1,3 +1,4 @@
+import PracticeReturn from '@/components/practice/practice-return';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -74,7 +75,15 @@ export default async function HistoryPage() {
     );
   }
 
-  const rows = (data ?? []) as HistoryRow[];
+  const history = (data ?? []) as HistoryRow[];
+  const ids = history.flatMap(r => r.submission_id ? [r.submission_id] : []);
+  const { data: modes } = ids.length ? await supabase.from('submissions')
+    .select('id, ranked').eq('user_id', user.id).in('id', ids) : { data: [] };
+  const rankedById = new Map((modes ?? []).map(s => [s.id, s.ranked] as const));
+  const rows = history.map(r => {
+    const ranked = r.submission_id ? rankedById.get(r.submission_id) : undefined;
+    return { ...r, ranked, score: ranked === true ? r.score : null };
+  });
   const scored = rows.filter((r) => r.score != null).length;
   const claimed = rows.filter((r) => r.claimed_from_user_id).length;
 
@@ -84,7 +93,7 @@ export default async function HistoryPage() {
         <header>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Your conversations</h1>
           <p className="mt-2 text-body text-muted-foreground">
-            Every case you have worked through, with the full back-and-forth — not just the score.
+            Return to a question, review your reasoning or pick up a correction.
           </p>
           {rows.length > 0 && (
             <p className="mt-3 text-small text-muted-foreground">
@@ -93,6 +102,7 @@ export default async function HistoryPage() {
             </p>
           )}
         </header>
+        {!user.is_anonymous && <PracticeReturn userId={user.id} history />}
 
         {rows.length === 0 ? (
           <Card className="mt-8 flex flex-col items-center p-10 text-center">
@@ -146,7 +156,9 @@ export default async function HistoryPage() {
                         </p>
                       </div>
 
-                      {r.score != null ? (
+                      {r.ranked === false ? (
+                        <span className="shrink-0 text-small font-semibold text-primary">Learning</span>
+                      ) : r.score != null ? (
                         <div className="shrink-0 text-right">
                           <p className="text-2xl font-bold leading-none text-primary">{r.score}</p>
                           <p className="mt-0.5 text-[11px] text-muted-foreground">/100</p>

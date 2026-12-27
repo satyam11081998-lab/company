@@ -374,7 +374,7 @@ export async function generateAbstractBrief(
 
 
 // ── Resume Lab AI (Pro-gated, server-side) ───────────────────────────────
-export interface ResumeBulletOption { text: string; chars: number; rationale: string }
+export interface ResumeBulletOption { text: string; chars: number; rationale: string; without_examples?: string | null }
 
 async function resumeAi(path: string, body: unknown, token?: string): Promise<ResumeBulletOption[]> {
   let res: Response;

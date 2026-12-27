@@ -1,3 +1,4 @@
+import PracticeReturn from '@/components/practice/practice-return';
 import { cookies } from 'next/headers';
 import type { User } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
@@ -53,7 +54,7 @@ export default async function UsDashboardPage({
   const [subsRes, activeRes, metaRes] = await Promise.all([
     supabase
       .from('submissions')
-      .select('id, case_id, score, created_at, breakdown:feedback_json->breakdown, rubric:feedback_json->>rubric, cases(title, type, difficulty)')
+      .select('id, case_id, score, ranked, created_at, breakdown:feedback_json->breakdown, rubric:feedback_json->>rubric, cases(title, type, difficulty)')
       .eq('user_id', authUser.id)
       .order('created_at', { ascending: false })
       .limit(400),
@@ -75,11 +76,11 @@ export default async function UsDashboardPage({
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const subs: UsSubmissionRow[] = ((subsRes.data ?? []) as any[]).map((r) => {
     const c = Array.isArray(r.cases) ? r.cases[0] : r.cases;
-    const bd = r.breakdown && typeof r.breakdown === 'object' && !Array.isArray(r.breakdown) ? (r.breakdown as Record<string, number>) : null;
+    const bd = r.ranked && r.breakdown && typeof r.breakdown === 'object' && !Array.isArray(r.breakdown) ? (r.breakdown as Record<string, number>) : null;
     return {
       id: r.id,
       case_id: r.case_id ?? null,
-      score: typeof r.score === 'number' ? r.score : r.score == null ? null : Number(r.score),
+      score: !r.ranked ? null : typeof r.score === 'number' ? r.score : r.score == null ? null : Number(r.score),
       created_at: r.created_at,
       type: c?.type ?? null,
       title: c?.title ?? null,
@@ -121,6 +122,7 @@ export default async function UsDashboardPage({
 
   return (
     <>
+      {!isGuest && <div className="container max-w-7xl"><PracticeReturn userId={authUser.id}/></div>}
       <UsDashboard
         firstName={isGuest ? null : firstName}
         tz={tz}

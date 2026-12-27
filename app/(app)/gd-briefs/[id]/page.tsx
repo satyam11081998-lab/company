@@ -199,6 +199,12 @@ export default function BriefDetailPage() {
 
 function BriefContent(props: { brief: GeneratedBriefData; freeUnlocked?: boolean; savedPoints?: Set<string> }) {
   const b = props.brief;
+  function displayDate(value?: string | null) {
+    if (!value || !Number.isFinite(Date.parse(value))) return null;
+    return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  }
+  const published = displayDate(b.headline_published_at);
+  const created = displayDate(b.created_at);
   return (
     <article className="space-y-6">
       {/* Header — headline title + source link */}
@@ -226,6 +232,9 @@ function BriefContent(props: { brief: GeneratedBriefData; freeUnlocked?: boolean
             {b.headline_title}
           </h1>
           
+          <p className="mt-2 text-small text-muted-foreground">
+            {published ? 'Article published ' + published : 'Article date unavailable'}{created && ' · Brief prepared ' + created}
+          </p>
           <a
             href={b.headline_source_url}
             target="_blank"
@@ -238,6 +247,15 @@ function BriefContent(props: { brief: GeneratedBriefData; freeUnlocked?: boolean
         </div>
       </Card>
 
+      <details className="rounded-xl border border-border bg-card p-5">
+        <summary className="cursor-pointer text-body font-semibold text-foreground">Practise a 45-second opening</summary>
+        <p className="mt-2 text-small leading-relaxed text-muted-foreground">
+          Pick one claim, check its date in the original article and say why it matters. Finish with one piece of evidence that would change your mind.
+        </p>
+        <textarea aria-label="Draft an opening" rows={3} maxLength={900} placeholder="My view is…"
+          className="mt-3 w-full rounded-lg border border-border bg-background p-3 text-body text-foreground" />
+        <p className="mt-1 text-small text-muted-foreground">This draft lasts only while the page is open.</p>
+      </details>
       {/* Summary */}
       <Card id="brief-summary" className="p-6 animate-slide-up scroll-mt-24" style={{ animationDelay: '60ms' }}>
         <SectionHeading icon={<MessageSquare className="h-4 w-4" />}>

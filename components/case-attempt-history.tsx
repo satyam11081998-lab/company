@@ -9,7 +9,7 @@ import type { CaseAttemptRow } from '@/lib/types';
 type AttemptWithSubmission = CaseAttemptRow & {
   submissions?: {
     score: number | null;
-    feedback_json: unknown;
+    ranked: boolean;
     answer_text: string;
     created_at: string;
   } | null;
@@ -61,7 +61,7 @@ export default function CaseAttemptHistory({ attempts }: Props) {
       <div className="space-y-2">
         {sorted.map((a) => {
           const isOpen = expanded === a.id;
-          const score = a.submissions?.score ?? null;
+          const score = a.submissions?.ranked ? a.submissions.score : null;
           return (
             <div key={a.id} className="border border-border rounded-md overflow-hidden">
               <button
@@ -72,7 +72,9 @@ export default function CaseAttemptHistory({ attempts }: Props) {
                   <span className="text-small font-semibold text-foreground tabular-nums">
                     Attempt {a.attempt_number}
                   </span>
-                  {a.is_first_attempt ? (
+                  {a.submissions?.ranked === false ? (
+                    <span className="text-micro font-semibold text-primary">Learning</span>
+                  ) : a.is_first_attempt ? (
                     <span className="text-micro font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                       First (counted)
                     </span>

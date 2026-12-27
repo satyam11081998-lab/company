@@ -63,7 +63,7 @@ async function weeklyGainByUser(
   try {
     const { data } = await svc
       .from('case_attempts')
-      .select('user_id, submissions(score)')
+      .select('user_id, submissions!inner(score)').eq('submissions.ranked', true)
       .in('user_id', userIds)
       .eq('is_first_attempt', true)
       .gte('created_at', since);
