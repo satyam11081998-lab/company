@@ -1,24 +1,24 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-27 14:48 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-27 18:15 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/aspirant-practice (frontend) / feat/aspirant-practice (backend)
+**Branch:** feat/results-review (frontend) / main (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-27 14:48 UTC
+**Last sync:** 2026-12-27 18:15 UTC
 
 ## Last 5 commits — frontend
-- bf608ad Offer optional coaching from a related check and test practice migrations in PostgreSQL (Codex, 2026-12-27)
-- 990ec4b Keep the current non-India USD checkout on the practice branch (Codex, 2026-12-27)
-- 8cdf491 Refresh project brain after follow-up practice and CV note changes (Codex, 2026-12-27)
-- ce31581 Connect private revisions to follow-up practice and preserve first answers (Codex, 2026-12-27)
-- 582f91d Refresh project brain with local frontend and backend practice commits (Codex, 2026-12-27)
+- bfb6dba Bring reasoning and marks to the top of results and keep review drafts across sections (Codex, 2026-12-27)
+- bfe1733 Ship unscored Learning reviews, editable maps, private follow-up practice and CV example notes (satyam11081998-lab, 2026-12-27)
+- f938b7c Standardize all non-India pricing and checkout to USD (SatyamSK, 2026-12-27)
+- 60de969 Preserve international plan checkout through authentication and isolate admin USD check (Codex, 2026-12-27)
+- 51d15b2 Add GA4 tracking, IndexNow, news sitemap, dynamic llms.txt, and AEO/SEO schema upgrades (SatyamSK, 2026-12-27)
 
 ## Last 5 commits — backend
-- 8145bc5 Exercise learning and voice in isolated fixtures without live providers (Codex, 2026-12-27)
-- 1631f6b Clarify which example figures a student should replace in a CV draft (Codex, 2026-12-27)
-- 9cc3f49 Trace practice map changes, check arithmetic units and disclose suggested CV figures (Codex, 2026-12-27)
+- 65e7192 Trace practice reasoning, reconcile quantitative feedback and flag suggested CV metrics (satyam11081998-lab, 2026-12-27)
 - db9b73b Auto-publish up to 4 insights/day without Telegram approval and sharpen AEO prompts (SatyamSK, 2026-12-27)
 - 574c4a5 Ground news and abstract GD briefs with live web reading links, past-present-future timeline, voices, and related topics (SatyamSK, 2026-12-24)
+- 9d9a9f0 Include S-V-B-E-F + Time and 5 mid-GD entry moves in GD brief generator (SatyamSK, 2026-12-24)
+- 25d015a Tighten abstract GD brief prompt for crisp scannable bullets (SatyamSK, 2026-12-24)
 
 ## Open feature branches (not merged into main)
 - (none)

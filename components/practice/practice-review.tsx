@@ -107,9 +107,10 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
   }
 
   return (
-    <section id="review" aria-label="Review your reasoning" className="my-6 min-w-0 scroll-mt-24 rounded-xl border border-border bg-card p-4 text-foreground sm:p-6">
+    <section id={history ? 'review' : undefined} aria-label="Review your reasoning"
+      className={history ? 'my-6 min-w-0 scroll-mt-24 rounded-xl border border-border bg-card p-4 text-foreground sm:p-6' : 'min-w-0 text-foreground'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold tracking-tight">{frame ? 'Review your reasoning' : 'Try one step again'}</h2>
+        <h2 className="text-xl font-semibold tracking-tight">{frame || !history ? 'Review your reasoning' : 'Try one step again'}</h2>
         {frame && <Button disabled={busy} type="button" variant="outline" onClick={() => {
           if (!editing) setIndex(last);
           setEditing(!editing);

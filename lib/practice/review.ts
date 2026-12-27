@@ -131,7 +131,10 @@ export function buildTree(frame: Frame, draft: Draft) {
 // Never convert a scored verdict into a practice grade through free-form prose.
 export function learningText(text: string): string {
   if (typeof text !== 'string') return '';
-  return text.split(/(?<=[.!?])\s+|\n+/).filter(s =>
-    !/\b(?:scored?|rank(?:ed|ing)?|percentile|marks?)\b.{0,12}\d|\d+\s*(?:\/\s*100\b|out of\s+100\b|marks?\b|points?\b|(?:st|nd|rd|th)?\s*percentile\b)/i.test(s)
-  ).join(' ').trim();
+  return text.split(/(?<=[.!?])\s+|\n+/).filter(s => {
+    const score = /\b(?:scored?|rank(?:ed|ing)?|percentile|marks?)\b.{0,12}\d|\d+\s*(?:\/\s*100\b|out of\s+100\b|marks?\b|points?\b|(?:st|nd|rd|th)?\s*percentile\b)/i;
+    // Catch rubric grades such as "Arithmetic (15/15)" while retaining worked calculations.
+    const grade = /(?:^|[(:]|\b(?:earned|got|awarded|arithmetic|structure|quantitative|synthesis|judgment|creativity|presence|scoping|segmentation|sanity))\s*\d+(?:\.\d+)?\s*(?:\/|out of)\s*(?:5|10|15|20|25|30)\b(?!\s*[=+\-*])/i;
+    return !score.test(s) && !grade.test(s);
+  }).join(' ').trim();
 }

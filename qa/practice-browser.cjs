@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const css = process.env.PRACTICE_CSS;
 const output = process.env.PRACTICE_SCREEN_DIR;
 const bundle = {};
-for (const name of ['lib/practice/review','lib/practice/mode','lib/practice/follow-up','components/practice/follow-up','components/practice/coach-focus','components/practice/skill-retry','components/solve/structure-tree','components/practice/practice-review','components/resume/bullet-lab']) {
+for (const name of ['components/results/results-deck','components/results/charts/primitives','lib/practice/review','lib/practice/mode','lib/practice/follow-up','components/practice/follow-up','components/practice/coach-focus','components/practice/skill-retry','components/solve/structure-tree','components/practice/practice-review','components/resume/bullet-lab']) {
   bundle['@/'+name] = ts.transpileModule(fs.readFileSync(name+(name.startsWith('lib/')?'.ts':'.tsx'),'utf8'), {
     compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}
   }).outputText;
@@ -66,9 +66,11 @@ async function check(browser, width) {
     }});
     const Button=({variant,...props})=>React.createElement('button',{...props,className:'rounded-lg px-4 py-2 text-small font-medium '+(variant?'border border-border':'bg-primary text-primary-foreground')});
     const mocks={'react':React,'@/lib/supabase/client':{createClient},'@/components/ui/button':{Button},
-      'lucide-react': new Proxy({},{get:()=>()=>null}), 'next/link':'a','@/components/dictation-button':()=>null,
+      'lucide-react': new Proxy({},{get:()=>props=>React.createElement('svg',{...props,'aria-hidden':true})}), 'next/link':'a','@/components/dictation-button':()=>null,
       '@/lib/api':{generatePoints:async()=>({options:[{text:'Coordinated 5 speakers and 30 volunteers',rationale:'I added 30 as an example. Replace this number.',without_examples:'Coordinated 5 speakers and volunteers'}]})}};
+    mocks['./charts/case-visuals']=()=>null;
     function load(name) {
+      if(name==='./charts/primitives')name='@/components/results/charts/primitives';
       if(name==='./mode')name='@/lib/practice/mode';
       if(name==='./skill-retry')name='@/components/practice/skill-retry';
       if(mocks[name])return mocks[name];
@@ -100,6 +102,29 @@ async function check(browser, width) {
     };
     window.view=(key)=>key==='cv'?root.render(React.createElement(load('@/components/resume/bullet-lab').default)):
       root.render(React.createElement(load('@/components/practice/practice-review').default,{key,history:true,review:key==='legacy'?{...r,frames:framesOf(nodes),canSave:false}:r,title:'Number of e-rickshaws in Delhi',sizing:true}));
+    window.showDeck=(ranked,missing=false)=>{
+      const rootEl=document.getElementById('app');
+      rootEl.style.maxWidth='1152px';
+      const bars=[{label:'Communication',available:10,earned:3},{label:'Demand structure',available:30,earned:18},
+        {label:'Arithmetic',available:15,earned:15},{label:'Assumptions',available:25,earned:16},{label:'Synthesis',available:20,earned:14}];
+      const notes=[{label:'Communication',gap:'Name the unit each time.'},
+        {label:'Demand structure',evidence:'You used 30% of the population.',gap:'A rider can take several trips.',
+          toImprove:'Separate daily riders from trips per rider.'}];
+      const reasoning=React.createElement(load('@/components/practice/practice-review').default,{
+        review:r,title:'Number of e-rickshaws in Delhi',sizing:true});
+      root.render(React.createElement(load('@/components/results/results-deck').default,{
+        key:ranked+'-'+missing,reasoning:missing?null:reasoning,mapSteps:frames.length,ranked,
+        score:ranked?66:0,scale:100,caseTitle:'How many e-rickshaws operate in Delhi?',
+        summary:'You linked daily demand to vehicle capacity. Explain how often each rider travels before you calculate demand.',
+        bars:ranked&&!missing?bars:[],bridge:ranked&&!missing?bars.map(b=>({...b,lost:b.available-b.earned})):[],
+        radar:ranked&&!missing?bars.map(b=>({...b,short:b.label,value:b.earned/b.available,detail:b.earned+' marks'})):[],
+        redFlags:[],dimensionNotes:missing?[]:notes,visuals:[],strengths:['Matched daily units.'],improvements:['Check the trip frequency.'],
+        finalRecommendation:'Check peak capacity.',attemptId:'sample',
+        yourLine:{exchanges:[{turnId:'first',turn:1,you_asked:turns[0].content,interviewer_said:'How did you get there?',
+          stronger_version:'I will multiply daily riders by trips per rider to get total rides.',why:'One rider may take a return trip.'}]},
+        topCandidate:{walkthrough:'Begin with demand and check against supply.'}
+      }));
+    };
     window.view('map');
   },bundle);
   const button = name=>page.getByRole('button',{name,exact:true});
@@ -230,9 +255,78 @@ async function check(browser, width) {
   await page.getByRole('radio').nth(which).check();
   await button('Check my answer').click();
   await page.getByText('First answer correct').waitFor();
+  await page.evaluate(()=>{window.location.hash='';window.showDeck(true)});
+  const see=async id=>page.locator('#panel-'+id).waitFor({state:'visible'});
+  const jump=async id=>{
+    if(width>=1024 || !css)await page.locator('#tab-'+id).click();
+    else await page.getByRole('combobox',{name:'Review section'}).selectOption(id);
+    await see(id);
+    assert.equal(await overflow(),false,'overflow in '+id+' at '+width);
+  };
+  const shot=async id=>{if(output)await page.screenshot({path:path.join(output,'deck-'+id+'-'+width+'.png'),fullPage:true})};
+  await see('verdict');
+  assert.match(await text(),/Demand structure cost 12 marks/);
+  assert.equal(await overflow(),false);
+  await shot('start');
+  const first=page.locator('#panel-verdict').getByRole('button',{name:/Review your reasoning/});
+  assert((await first.boundingBox()).y<400);
+  await first.click();
+  await see('review');
+  await button('Edit a copy').click();
+  await val.fill('36');
+  const revision=page.getByPlaceholder('Write a stronger',{exact:false});
+  await revision.fill('Keep this private change');
+  await revision.press('ArrowLeft');
+  await see('review');
+  await page.getByLabel('Choose a branch').press('ArrowRight');
+  await see('review');
+  await page.getByLabel('Choose a branch').selectOption('capacity');
+  await shot('edit');
+  await jump('gaps');
+  assert.match(await page.locator('#panel-gaps article').first().innerText(),/Demand structure[\s\S]*30%[\s\S]*trips per rider/);
+  await shot('gaps');
+  await jump('scorecard');
+  await shot('scorecard');
+  assert.match(await page.locator('#panel-scorecard dl').innerText(),/Demand structure[\s\S]*18\/30/);
+  await jump('line');
+  assert.match(await text(),/Try saying this[\s\S]*Why this helps/);
+  assert.equal(await page.getByText('See turn 1 in context').getAttribute('href'),'/history/sample#turn-first');
+  await shot('line');
+  await jump('top');
+  assert.match(await text(),/Begin with demand/);
+  await jump('yours');
+  assert.match(await text(),/Check peak capacity/);
+  await jump('review');
+  assert.equal(await val.inputValue(),'36');
+  assert.equal(await revision.inputValue(),'Keep this private change');
+  if(width>=1024){
+    await page.locator('#tab-review').press('ArrowDown');
+    await see('gaps');
+    await page.locator('#tab-gaps').press('Home');
+    await see('verdict');
+  } else {
+    await jump('verdict');
+    await page.locator('#panel-verdict').getByRole('button',{name:'Your line',exact:true}).click();
+    await see('line');
+    await jump('verdict');
+    await page.locator('#panel-verdict').getByRole('button',{name:'A stronger line',exact:true}).click();
+    await see('top');
+  }
+  await page.evaluate(()=>{window.location.hash='review';window.showDeck(false)});
+  await see('review');
+  assert.equal(await page.locator('#tab-scorecard').count(),0);
+  await jump('verdict');
+  await shot('learning');
+  await page.locator('#panel-verdict').getByRole('button',{name:/What to improve/}).click();
+  await see('gaps');
+  assert.match(await text(),/Name the unit each time/);
+  assert.doesNotMatch(await text(),/marks lost|Where marks went|Scorecard|66\/100/);
+  await page.evaluate(()=>window.showDeck(true,true));
+  await page.getByText(/breakdown by skill was not recorded/).waitFor();
+  assert.doesNotMatch(await text(),/Full marks|cost 0 marks/);
   assert.deepEqual(errors,[]);
   await page.close();
-  console.log('PASS',width,'map replay, edits, undo, conflict, save/update/delete, transcript links, fallback, retry, private sharing, CV editing, follow-ups, second-tab conflicts and opt-in coaching');
+  console.log('PASS',width,'results navigation, feedback, draft retention, map replay, edits, undo, conflict, save/update/delete, transcript links, fallback, retry, private sharing, CV editing, follow-ups, second-tab conflicts and opt-in coaching');
 }
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.PRACTICE_CHROME || undefined});

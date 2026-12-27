@@ -114,20 +114,6 @@ export default async function ResultPage({ params }: { params: { id: string } })
     .from('users').select('*').eq('id', authUser.id).maybeSingle();
   const tier = effectiveTier(userRow as any);
 
-  let weakDimLabel: string | null = null;
-  {
-    const dims = isGuesstimate ? GUESSTIMATE_DIMENSIONS : SCORE_DIMENSIONS;
-    let worst = Infinity;
-    for (const dim of dims) {
-      const rawMax = isGuesstimate ? guessMax : (SCORE_DIMENSION_MAX[dim] ?? 100);
-      const pct = rawMax ? Number(breakdown[dim] ?? 0) / rawMax : 1;
-      if (pct < worst) {
-        worst = pct;
-        weakDimLabel = isGuesstimate ? GUESSTIMATE_DIMENSION_LABELS[dim] : SCORE_DIMENSION_LABELS[dim];
-      }
-    }
-  }
-
   // The worked solution lives on the case (shown only after submitting). The
   // title comes along for the deck's header — previously the page never named
   // the case it was scoring, which reads oddly once the score is not the only
@@ -160,13 +146,15 @@ export default async function ResultPage({ params }: { params: { id: string } })
     isGuesstimate ? GUESSTIMATE_DIMENSION_LABELS[d] ?? d : SCORE_DIMENSION_LABELS[d] ?? d;
 
   const dimRows = (dims as readonly string[]).map((dim) => {
-    const raw = Number(breakdown[dim] ?? 0);
+    const value = breakdown[dim];
+    const raw = typeof value === 'number' || (typeof value === 'string' && String(value).trim()) ? Number(value) : NaN;
     const available = isGuesstimate
       ? Math.round((GUESSTIMATE_WEIGHTS[dim as keyof typeof GUESSTIMATE_WEIGHTS] ?? 0) * 100)
       : SCORE_DIMENSION_MAX[dim] ?? 0;
     const rawMax = isGuesstimate ? guessMax : available;
-    const pct = rawMax > 0 ? Math.max(0, Math.min(1, raw / rawMax)) : 0;
-    const earned = available * pct;
+    // Missing data on an older submission is not evidence of zero skill.
+    const pct = rawMax > 0 && raw >= 0 && raw <= rawMax ? raw / rawMax : NaN;
+    const earned = Number((available * pct).toFixed(2));
     const df = dimensionFeedback[dim] ?? {};
     return {
       key: dim,
@@ -182,17 +170,27 @@ export default async function ResultPage({ params }: { params: { id: string } })
 
   const shortLabel = (d: string) =>
     (isGuesstimate ? GUESSTIMATE_DIMENSION_SHORT[d] : SCORE_DIMENSION_SHORT[d]) ?? dimLabel(d);
-  const radar = dimRows.map((r) => ({
+  const complete = dimRows.every(r => Number.isFinite(r.pct) && r.available > 0);
+  const bySkill = complete ? [...dimRows].sort((a,b) => a.pct - b.pct) : [];
+  const hasSpread = complete && bySkill[0].pct !== bySkill[bySkill.length - 1].pct;
+  const weakDimLabel = hasSpread ? bySkill[0].label : null;
+  const focus = !ranked && hasSpread && !notScored
+    ? { strength: bySkill[bySkill.length - 1].label, gap: bySkill[0].label }
+    : undefined;
+  const scoredRows = ranked && !notScored && complete ? dimRows : [];
+  const radar = scoredRows.map((r) => ({
     label: r.label,
     short: shortLabel(r.key),
     value: r.pct,
-    detail: `${Math.round(r.earned)} of ${r.available} marks`,
+    detail: `${r.earned} of ${r.available} marks`,
   }));
-  const bars = dimRows.map((r) => ({ label: r.label, earned: r.earned, available: r.available }));
-  const bridge = dimRows.map((r) => ({ label: r.label, lost: Math.max(0, r.available - r.earned), available: r.available }));
-  const dimensionNotes = dimRows.map((r) => ({
-    label: r.label, evidence: r.evidence, gap: r.gap, toImprove: r.toImprove, pct: r.pct,
-  }));
+  const bars = scoredRows.map((r) => ({ label: r.label, earned: r.earned, available: r.available }));
+  const bridge = scoredRows.map((r) => ({ label: r.label, lost: Number((r.available - r.earned).toFixed(2)), available: r.available }));
+  // Learning gets the same written coaching, with no numeric rubric fields.
+  const cleanNote = (value?: string) => typeof value === 'string' ? (ranked ? value.trim() : learningText(value)) : '';
+  const dimensionNotes = (notScored ? [] : !ranked && complete ? bySkill : dimRows).map(r => ({
+    label: r.label, evidence: cleanNote(r.evidence), gap: cleanNote(r.gap), toImprove: cleanNote(r.toImprove),
+  })).filter(d => d.evidence || d.gap || d.toImprove);
 
   // ── Case figures: a PRO entitlement, withheld on the server ────────
   //
@@ -238,19 +236,47 @@ export default async function ResultPage({ params }: { params: { id: string } })
   const review = attemptId ? await loadReview(attemptId, authUser.id) : null;
   const exchanges = linkExchanges(proposed?.exchanges, review?.turns || []);
   const yourLine = exchanges.length ? { title: 'A closer look at your words', exchanges } : undefined;
-  const focus = ranked ? undefined : {
-    strength: [...dimRows].sort((a,b) => b.pct - a.pct)[0]?.label || 'Review your reasoning',
-    gap: [...dimRows].sort((a,b) => a.pct - b.pct)[0]?.label || 'Choose a step',
-  };
   const flags = consistentFlags(redFlags, dimRows.some(d => d.key === 'arithmetic' && d.pct === 1));
 
   return (
     <div className="min-h-screen bg-muted">
-      <main className="container max-w-6xl py-10">
+      <main className="container max-w-6xl py-5 sm:py-8">
         <TrackPageAction action="view_results" category="case" label={ranked ? `Score: ${score}/100` : 'Learning mode run (not ranked)'} value={{ submission_id: params.id, ...(ranked ? { score } : {}), ranked, is_guesstimate: isGuesstimate, attempt_id: attemptId }} />
 
+        <ResultsDeck
+          key={submission.id}
+          reasoning={review ? <PracticeReview review={review} title={caseTitle || ''} sizing={isGuesstimate} /> : null}
+          mapSteps={review?.frames.length}
+          score={ranked ? score : 0}
+          focus={focus}
+          scale={100}
+          summary={ranked ? summary : learningText(summary) || 'Choose one decision to revisit before your next attempt.'}
+          caseTitle={caseTitle}
+          caseType={isGuesstimate ? 'guesstimate' : 'case'}
+          notScored={notScored}
+          ranked={ranked}
+          validityReason={cleanNote(validity?.reason)}
+          radar={radar}
+          bars={bars}
+          bridge={bridge}
+          dimensionNotes={dimensionNotes}
+          redFlags={ranked ? flags : []}
+          strengths={ranked ? strengths : strengths.map(learningText).filter(Boolean)}
+          improvements={ranked ? improvements : improvements.map(learningText).filter(Boolean)}
+          visuals={visuals}
+          lockedFigureKinds={lockedFigureKinds}
+          topCandidate={topCandidate}
+          thirdAngle={thirdAngle}
+          yourLine={yourLine}
+          finalRecommendation={review?.finalRecommendation ?? null}
+          attemptId={attemptId}
+          modelAnswer={modelAnswer || null}
+          workedSolution={solution}
+          backstop={ranked ? backstop ?? null : null}
+        />
+
         {newBadges.length > 0 && (
-          <Card className="mb-6 border-primary/20 bg-primary/[0.03] p-5">
+          <Card className="mt-6 border-primary/20 bg-primary/[0.03] p-5">
             <p className="text-small font-semibold uppercase tracking-wider text-primary">
               {newBadges.length === 1 ? 'New badge earned' : `${newBadges.length} new badges earned`}
             </p>
@@ -261,37 +287,6 @@ export default async function ResultPage({ params }: { params: { id: string } })
             </div>
           </Card>
         )}
-
-        <ResultsDeck
-          score={ranked ? score : 0}
-          focus={focus}
-          scale={100}
-          summary={ranked ? summary : learningText(summary) || 'Review one decision from your conversation below.'}
-          caseTitle={caseTitle}
-          caseType={isGuesstimate ? 'guesstimate' : 'case'}
-          notScored={notScored}
-          ranked={ranked}
-          validityReason={validity?.reason ?? null}
-          radar={ranked ? radar : []}
-          bars={ranked ? bars : []}
-          bridge={ranked ? bridge : []}
-          dimensionNotes={ranked ? dimensionNotes : []}
-          redFlags={ranked ? flags : []}
-          strengths={ranked ? strengths : strengths.map(learningText).filter(Boolean)}
-          improvements={ranked ? improvements : improvements.map(learningText).filter(Boolean)}
-          visuals={visuals}
-          lockedFigureKinds={lockedFigureKinds}
-          topCandidate={topCandidate}
-          thirdAngle={thirdAngle}
-          yourLine={yourLine}
-          finalRecommendation={null}
-          attemptId={attemptId}
-          modelAnswer={modelAnswer || null}
-          workedSolution={solution}
-          backstop={ranked ? backstop ?? null : null}
-        />
-
-        {review && <PracticeReview key={review.attemptId} review={review} title={caseTitle || ''} sizing={isGuesstimate} />}
 
         {ranked && !notScored && tier === 'free' && <div className="mt-8"><FirstScorePaywall weakDimLabel={weakDimLabel} /></div>}
 

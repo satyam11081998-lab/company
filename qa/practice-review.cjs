@@ -38,6 +38,8 @@ assert.equal(quantity('1,05,000'),105000);
 assert.equal(quantity('2.1 crore'),21000000);
 assert.equal(learningText('Scored 66/100. You named the constraint.'),'You named the constraint.');
 assert.equal(learningText('You got 66 marks.'),'');
+assert.equal(learningText('Arithmetic (15/15). Check your units.'),'Check your units.');
+assert.equal(learningText('15/15 = 1. Assume 60 rides per day.'),'15/15 = 1. Assume 60 rides per day.');
 assert.deepEqual(consistentFlags(['Basic arithmetic was weak','Check assumptions'],true), ['Check assumptions']);
 assert.equal(consistentFlags(['Wrong arithmetic'],false).length,1);
 const cycle = framesOf([{id:'a',label:'a',parent:'b'},{id:'b',label:'b',parent:'a'},{id:'__proto__',label:'bad'}]);
@@ -56,7 +58,7 @@ assert(roleMatch('Operations',{title:'Delhi e-rickshaws',type:'guesstimate'}));
 assert(!roleMatch('Finance',{title:'Tea demand',type:'guesstimate'}));
 const Empty=()=>null;
 const deck = load('components/results/results-deck.tsx', {
-  'next/link': Empty, './charts/primitives': {PointsBridge:Empty,ScoreRadar:Empty,DimensionBars:Empty},
+  'next/link': Empty, './charts/primitives': load('components/results/charts/primitives.tsx'),
   './charts/case-visuals': Empty,
 }).default;
 const props={score:66,summary:'Good start',caseTitle:'Demand',scale:100,
@@ -69,6 +71,21 @@ assert.doesNotMatch(learning,/Where marks went|Scorecard|score-ring|66\/100|66 m
 assert.match(interview,/Where marks went/);
 assert.match(interview,/score-ring/);
 assert.match(interview,/Scorecard/);
+const renderDeck = changes => renderToStaticMarkup(React.createElement(deck,{...props,...changes}));
+const perfect = renderDeck({score:100,bridge:[{label:'Arithmetic',lost:0,available:100}]});
+assert.match(perfect,/Where marks went/);
+assert.match(perfect,/Full marks/);
+assert.doesNotMatch(perfect,/cost 0 marks/);
+const archive = renderDeck({bridge:[],radar:[]});
+assert.match(archive,/Where marks went/);
+assert.doesNotMatch(archive,/Full marks|cost 0 marks|Scorecard|Review your reasoning/);
+assert.doesNotMatch(renderDeck({notScored:true}),/Where marks went|Scorecard|score-ring|66 marks/);
+const chart = load('components/results/charts/primitives.tsx');
+const bridgeMarkup = renderToStaticMarkup(React.createElement(chart.PointsBridge,{steps:[
+  {lost:0.25,label:'Arithmetic',available:15},{lost:0.5,label:'Communication',available:20}
+],total:100,finalScore:90}));
+assert.match(bridgeMarkup,/Communication cost 0.5.*Arithmetic cost 0.25/);
+assert.match(bridgeMarkup,/9\.25/);
 for (const path of ['components/practice/practice-review.tsx','components/practice/skill-retry.tsx','components/practice/follow-up.tsx','components/practice/practice-return.tsx','components/practice/coach-focus.tsx']) {
   assert.doesNotMatch(fs.readFileSync(path,'utf8'),/#[a-fA-F\d]{6}\b|border-l-\d|(?:text|bg)-(?:red|blue|indigo|emerald)-\d/);
 }
@@ -228,3 +245,76 @@ async function testReturnFlow() {
   console.log('Server rendering checks passed for saved reviews, missing data, source attribution, sign-in and follow-up routes.');
 }
 testReturnFlow().catch(e=>{console.error(e);process.exitCode=1});
+
+// Exercise the server/client boundary as well as the deck. All rows are fictional.
+async function testResults() {
+  const feedback={rubric:'guesstimate',scale:100,summary:'Scored 66/100. Check units.',
+    breakdown:{scoping:70,structure:60,segmentation:60,arithmetic:100,sanity:55},
+    dimension_feedback:{structure:{score:60,gap:'Structure (18/30). Explain occupancy.',to_improve:'Distinguish riders from trips.'},
+      arithmetic:{evidence:'Arithmetic (15/15). Your division was consistent.'}}};
+  const submission={id:'result',ranked:false,score:66,attempt_id:'attempt',feedback_json:feedback};
+  const rows={submissions:submission,attempts:{submission_id:'result',final_recommendation:'Verify occupancy.'},
+    attempt_messages:[{id:'one',role:'user',content:'I assume 60 trips.'}]};
+  const db={
+    auth:{getUser:async()=>({data:{user:{id:'owner'}}})},
+    from(table){
+      const filters={};
+      return {select(){return this},eq(key,value){filters[key]=value;return this},
+        order(){return this},data:rows[table],
+        maybeSingle(){
+          if(['submissions','attempts','practice_reviews','case_attempts'].includes(table))assert.equal(filters.user_id,'owner');
+          return {data:rows[table]||null};
+        }};
+    }
+  };
+  const practice=load('lib/practice/review.ts');
+  const mocks={
+    'next/link':Empty,'next/navigation':{notFound:()=>{throw Error('missing result')}},
+    '@/lib/practice/review':practice,'@/lib/supabase/server':{createClient:()=>db},
+    '@/lib/supabase/service':{createServiceClient:()=>null},'@/lib/tier':{effectiveTier:()=> 'free',canSeeCaseFigures:()=>false},
+    '@/lib/constants':load('lib/constants.ts'),'@/lib/dashboard/case-figures':{
+      getCaseFigureKinds:async()=>['bar'],getCaseFigures:async(_db,_id,allowed)=>{assert.equal(allowed,false);return []}
+    },
+    '@/lib/scoring/apply-backstop':load('lib/scoring/apply-backstop.ts',{'./arithmetic-check':{}}),
+    '@/components/results/results-deck':deck,'@/components/practice/practice-review':Empty,
+    '@/components/linkedin-follow-unlock':{LinkedInFollowPrompt:Empty},'@/components/ui/button':{Button:Empty},
+    '@/components/ui/card':{Card:Empty},'@/components/results/first-score-paywall':Empty,
+    '@/components/badge-pill':Empty,'@/components/analytics/track-page-action':Empty
+  };
+  mocks['@/lib/practice/review-data']=load('lib/practice/review-data.ts',{...mocks,'./review':practice});
+  const Result=load('app/(app)/results/[id]/page.tsx',mocks).default;
+  const getProps=async()=>{
+    const tree=await Result({params:{id:'result'}});
+    return React.Children.toArray(tree.props.children.props.children).find(el=>el.type===deck).props;
+  };
+  let result=await getProps();
+  assert.equal(result.score,0);
+  assert.deepEqual(result.visuals,[]);
+  assert.deepEqual(result.lockedFigureKinds,['bar']);
+  for(const chart of ['bars','bridge','radar'])assert.deepEqual(result[chart],[]);
+  assert.equal(result.finalRecommendation,'Verify occupancy.');
+  assert.equal(result.reasoning.props.review.turns.length,1);
+  assert.match(JSON.stringify(result.dimensionNotes),/Explain occupancy/);
+  assert.doesNotMatch(JSON.stringify(result.dimensionNotes),/15\/15|18\/30|pct|score/);
+  assert.equal(result.summary,'Check units.');
+  submission.ranked=true;
+  result=await getProps();
+  assert.equal(result.bridge.find(d=>d.label.startsWith('Structure')).lost,12);
+  assert.equal(result.bars.find(d=>d.label.startsWith('Arithmetic')).earned,15);
+  assert.equal(result.bridge.reduce((n,d)=>n+d.lost,0),34);
+  delete submission.ranked;
+  feedback.scale=5;
+  feedback.breakdown={scoping:3,structure:2,segmentation:4,arithmetic:5,sanity:3};
+  assert.equal((await getProps()).bridge.find(d=>d.label.startsWith('Structure')).lost,18);
+  delete feedback.breakdown.sanity;
+  result=await getProps();
+  assert.deepEqual(result.bridge,[]);
+  assert.deepEqual(result.radar,[]);
+  assert.equal(result.dimensionNotes.length,2);
+  rows.attempts=null;
+  assert.equal((await getProps()).reasoning,null);
+  rows.submissions=null;
+  await assert.rejects(getProps,/missing result/);
+  console.log('Results page passed owner, mode, weighted losses, partial data, saved turn and legacy checks.');
+}
+testResults().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,40 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft, ArrowRight, AlertTriangle, Check, MessageSquare, Target,
-  TrendingDown, Route, Lightbulb, FileText, Gauge, Lock,
+  TrendingDown, Route, Lightbulb, FileText, Gauge, Lock, GitBranch,
 } from 'lucide-react';
-import { ScoreRadar, PointsBridge, DimensionBars, type RadarDatum, type BridgeStep, type DimBar } from './charts/primitives';
+import { marks, ScoreRadar, PointsBridge, DimensionBars, type RadarDatum, type BridgeStep, type DimBar } from './charts/primitives';
 import CaseVisuals from './charts/case-visuals';
 import type { CaseVisual } from '@/lib/results/visuals';
 
-/**
- * The solution view, as a deck.
- *
- * ── Why this replaced a scroll ───────────────────────────────────────
- * The previous results page was ~10 stacked cards in one column: score, then
- * breakdown, then red flags, then the answer, then strengths, then
- * improvements, then three approaches. Everything had equal visual weight and
- * arrived in the order the scorer happened to produce it, so the reader had to
- * do the prioritising themselves — and the part that actually changes their
- * next attempt (which gap cost the most marks, and how a strong candidate
- * would have played it) sat below three screens of scroll.
- *
- * A deck forces the decisions a scroll lets you dodge: each panel gets ONE
- * job, the order is an argument (verdict → evidence → cost → the better line →
- * your own words), and anything that does not earn a panel does not ship.
- *
- * Panels are conditional: a submission with no approaches, or no case figures,
- * simply has fewer steps rather than empty sections. Guesstimates and cases
- * use the same shell with different dimensions.
- *
- * Accessibility: the rail is a real tablist, arrow keys move between panels,
- * and every panel is in the DOM order it is announced in. The deck never traps
- * focus and each panel scrolls internally if a long answer needs it.
- */
-
+// Keep the review, its supporting evidence and the worked solution in one place.
 export interface DeckSection {
   id: string;
   label: string;
@@ -55,12 +31,14 @@ export interface ResultsDeckProps {
    * Optional so a results page that predates migration 0076 renders exactly as before.
    */
   ranked?: boolean;
+  reasoning?: React.ReactNode;
+  mapSteps?: number;
   focus?: { strength: string; gap: string };
   validityReason?: string | null;
   radar: RadarDatum[];
   bars: DimBar[];
   bridge: BridgeStep[];
-  dimensionNotes: Array<{ label: string; evidence?: string; gap?: string; toImprove?: string; pct: number }>;
+  dimensionNotes: Array<{ label: string; evidence?: string; gap?: string; toImprove?: string }>;
   redFlags: string[];
   strengths: string[];
   improvements: string[];
@@ -104,7 +82,7 @@ export interface ResultsDeckProps {
  */
 const FIGURE_KIND_LABEL: Record<CaseVisual['kind'], { title: string; blurb: string }> = {
   waterfall: { title: 'A profit bridge', blurb: "Where this case's money actually goes, step by step, from revenue to profit." },
-  quadrant: { title: 'A 2×2 of the levers', blurb: 'Every option the case allows, plotted on impact against how controllable it is.' },
+  quadrant: { title: 'A 2x2 of the levers', blurb: 'Every option the case allows, plotted on impact against how controllable it is.' },
   tree: { title: 'The driver tree', blurb: 'The decomposition a strong answer would have built, taken down to real numbers.' },
   funnel: { title: 'The funnel', blurb: 'The top-down narrowing behind the estimate, stage by stage.' },
   bar: { title: 'A segment comparison', blurb: 'Where the total actually comes from, once the segments are multiplied out.' },
@@ -123,19 +101,25 @@ function PanelHeading({ eyebrow, title, blurb }: { eyebrow: string; title: strin
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function Shortcut({title, detail, icon, onClick}: {
+  title: string; detail: string; icon: React.ReactNode; onClick: () => void;
+}) {
   return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-bold leading-none tracking-tight text-foreground">{value}</p>
-      {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
-    </div>
+    <button type="button" onClick={onClick}
+      className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-primary/50 focus-visible:outline-primary sm:p-4">
+      <span className="shrink-0 text-primary">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-body font-semibold text-foreground group-hover:text-primary">{title}</span>
+        <span className="mt-0.5 block text-small leading-snug text-muted-foreground">{detail}</span>
+      </span>
+      <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+    </button>
   );
 }
 
 function band(score: number): { label: string; tone: string } {
   if (score >= 80) return { label: 'Interview-ready', tone: 'text-viz-good' };
-  if (score >= 65) return { label: 'Close — fixable gaps', tone: 'text-viz-4' };
+  if (score >= 65) return { label: 'Close to interview-ready', tone: 'text-viz-4' };
   if (score >= 45) return { label: 'Developing', tone: 'text-viz-4' };
   return { label: 'Needs rebuilding', tone: 'text-viz-critical' };
 }
@@ -143,38 +127,85 @@ function band(score: number): { label: string; tone: string } {
 /* ── The deck ─────────────────────────────────────────────────────── */
 
 export default function ResultsDeck(p: ResultsDeckProps) {
-  const [active, setActive] = useState(0);
+  const [selected, setSelected] = useState('verdict');
+  const [openedReview, setOpenedReview] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const select = useCallback((id: string) => {
+    if (id === 'review') setOpenedReview(true);
+    setSelected(id);
+  }, []);
+  const go = useCallback((id: string, focus: 'panel' | 'tab' | 'select' = 'panel') => {
+    select(id);
+    window.history.replaceState(window.history.state, '', '#' + id);
+    window.requestAnimationFrame(() => {
+      if (focus !== 'select') {
+        document.getElementById(focus + '-' + id)?.focus({preventScroll:true});
+      }
+      if (container.current && container.current.getBoundingClientRect().top < 80) {
+        container.current.scrollIntoView({block:'start'});
+      }
+    });
+  }, [select]);
 
   const sections = useMemo<DeckSection[]>(() => {
     const out: DeckSection[] = [];
     const ranked = p.ranked !== false;
+    const scored = ranked && !p.notScored;
     const verdict = band(p.score);
+    const tc = p.topCandidate;
+    const hasTc = !!(tc?.walkthrough || tc?.flow?.length || p.modelAnswer || p.workedSolution);
+    const diagnosis = ranked ? 'Where marks went' : 'What to improve';
+    const hasDiagnosis = !p.notScored && (ranked || !!(p.dimensionNotes.length || p.improvements.length));
+    const losses = scored ? [...p.bridge].filter(b => b.lost > 0).sort((a,b) => b.lost - a.lost) : [];
+    const cost = losses[0];
+    const adjustment = Number((p.scale - p.score - losses.reduce((sum,b) => sum+b.lost,0)).toFixed(2));
+    const best = [...p.bars].filter(b => b.available > 0).sort((a,b) => b.earned / b.available - a.earned / a.available);
+    const strength = ranked ? (best.length > 1 && best[0].earned / best[0].available >
+      best[best.length-1].earned / best[best.length-1].available ? best[0].label : null) : p.focus?.strength;
+    const perfect = p.score === p.scale && !cost;
+    const diagnosisDetail = !ranked ? (p.focus?.gap ? 'Start with ' + p.focus.gap : 'Find a step to practise')
+      : cost ? cost.label + ' cost ' + marks(cost.lost)
+      : perfect ? 'Full marks on this attempt' : 'See your scoring details';
+    const reasoningDetail = !p.mapSteps ? 'Revisit a turn and try it again'
+      : p.mapSteps > 1 ? 'Replay your map and test a change' : 'Try a change on a copy of your map';
 
-    // 1 · Verdict
     out.push({
       id: 'verdict', label: ranked ? 'Verdict' : 'Review', icon: <Gauge className="h-4 w-4" />,
       render: () => (
         <div>
-          <PanelHeading eyebrow={ranked ? "The verdict" : "Your feedback"} title={p.caseTitle ?? 'Your attempt'} />
-          <div className={ranked ? 'grid items-center gap-8 md:grid-cols-[auto,1fr]' : 'grid gap-8'}>
-            {ranked ? (
+          <PanelHeading eyebrow={ranked ? 'Interview mode' : 'Learning completed'} title={p.caseTitle ?? 'Your attempt'} />
+          {(p.reasoning || hasDiagnosis) && (
+            <div className={'mb-6 grid gap-3' + (p.reasoning && hasDiagnosis ? ' sm:grid-cols-2' : '')}>
+              {p.reasoning && <Shortcut title="Review your reasoning" detail={reasoningDetail}
+                icon={<GitBranch className="h-5 w-5" />} onClick={() => go('review')} />}
+              {hasDiagnosis && <Shortcut title={diagnosis} detail={diagnosisDetail}
+                icon={ranked ? <TrendingDown className="h-5 w-5" /> : <Target className="h-5 w-5" />} onClick={() => go('gaps')} />}
+            </div>
+          )}
+          {(p.yourLine?.exchanges?.length || hasTc) ? (
+            <div className="-mt-3 mb-4 flex flex-wrap items-center gap-x-5 lg:hidden">
+              {!!p.yourLine?.exchanges?.length && <button type="button" onClick={() => go('line')}
+                className="inline-flex min-h-11 items-center gap-1 text-small font-semibold text-primary">Your line <ArrowRight className="h-4 w-4" /></button>}
+              {hasTc && <button type="button" onClick={() => go('top')}
+                className="inline-flex min-h-11 items-center gap-1 text-small font-semibold text-primary">A stronger line <ArrowRight className="h-4 w-4" /></button>}
+            </div>
+          ) : null}
+          <div className={scored ? 'grid items-center gap-6 md:grid-cols-[auto,minmax(0,1fr)]' : 'grid gap-4'}>
+            {scored && (
               <div className="flex flex-col items-center">
                 <div className="score-ring score-ring-lg" style={{ '--progress': p.score } as React.CSSProperties}>
                   <p className="text-6xl font-bold tracking-tighter text-primary">
                     {p.score}
-                    <span className="text-base font-normal text-muted-foreground/70">/{p.scale}</span>
+                    <span className="ml-1 text-base font-normal tracking-normal text-muted-foreground">/{p.scale}</span>
                   </p>
                 </div>
                 <p className={`mt-3 text-small font-semibold ${verdict.tone}`}>{verdict.label}</p>
               </div>
-            ) : (
-              <div className="rounded-xl border border-border bg-muted/30 p-4">
-                <p className="text-small font-semibold text-foreground">Learning completed</p>
-                <p className="mt-1 text-small leading-relaxed text-muted-foreground">
-                  This practice stays out of your ranking. Choose one step below and explain how you would do it differently.</p>
-              </div>
             )}
             <div>
+              {!ranked && <p className="mb-4 text-small leading-relaxed text-muted-foreground">
+                Learning mode is unscored. Choose Interview mode next time for a score and a breakdown of marks.
+              </p>}
               <p className="text-body leading-relaxed text-foreground/85">{p.summary}</p>
               {p.notScored && (
                 <div className="mt-4 flex gap-3 rounded-xl border border-viz-4/40 bg-viz-4/5 p-4">
@@ -185,37 +216,36 @@ export default function ResultsDeck(p: ResultsDeckProps) {
                   </div>
                 </div>
               )}
-              <div className={ranked ? 'mt-5 grid gap-3 sm:grid-cols-3' : 'mt-5 grid gap-3 sm:grid-cols-2'}>
-                <Stat label="Strongest" value={p.focus?.strength || (p.bars.length ? [...p.bars].sort((a, b) => (b.earned / b.available) - (a.earned / a.available))[0].label.split(' ')[0] : '—')} />
-                {/* The marks figure is withheld on a Whiteboard run; the NAME of the gap
-                    is the useful half and carries no number. */}
-                <Stat label={ranked ? 'Costliest gap' : 'Biggest gap'}
-                  value={p.focus?.gap || (p.bridge.length ? [...p.bridge].sort((a, b) => b.lost - a.lost)[0].label.split(' ')[0] : '—')}
-                  sub={ranked && p.bridge.length ? `−${Math.round([...p.bridge].sort((a, b) => b.lost - a.lost)[0].lost)} marks` : undefined} />
-                {ranked && <Stat label="Red flags" value={String(p.redFlags.length)} sub={p.redFlags.length ? 'see scorecard' : 'none raised'} />}
-              </div>
+              {!p.notScored && (strength || (scored && p.redFlags.length > 0)) && (
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-small">
+                  {strength && <p><span className="text-muted-foreground">Strongest area </span><strong>{strength}</strong></p>}
+                  {scored && p.redFlags.length > 0 && <button type="button" className="font-semibold text-primary hover:underline"
+                    onClick={() => go('scorecard')}>Review {p.redFlags.length} red {p.redFlags.length === 1 ? 'flag' : 'flags'}</button>}
+                </div>
+              )}
             </div>
           </div>
         </div>
       ),
     });
 
-    // 2 · Scorecard — radar rings and dimension bars are marks by another name, so the
-    // whole section is withheld on a Whiteboard run rather than being redrawn without
-    // its axes.
-    if (ranked && p.radar.length >= 3) {
+    if (p.reasoning) {
+      out.push({id:'review', label:'Review your reasoning', icon:<GitBranch className="h-4 w-4" />, render:() => p.reasoning});
+    }
+
+    if (scored && (p.radar.length >= 3 || p.redFlags.length > 0)) {
       out.push({
         id: 'scorecard', label: 'Scorecard', icon: <Target className="h-4 w-4" />,
         render: () => (
           <div>
             <PanelHeading eyebrow="Scorecard" title="The shape of this attempt"
-              blurb="An even shape is a balanced candidate; a spike is a lopsided one. The dashed ring is where a strong candidate sits." />
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,320px),1fr] lg:items-center">
+              blurb={p.radar.length >= 3 ? 'Compare your performance across skills. The dashed ring shows the benchmark for a strong answer.' : 'Only the written feedback is available for this attempt.'} />
+            {p.radar.length >= 3 && <div className="grid gap-6 lg:grid-cols-[minmax(0,300px),minmax(0,1fr)] lg:items-center">
               <ScoreRadar data={p.radar} />
               <div>
                 <DimensionBars data={p.bars} />
               </div>
-            </div>
+            </div>}
             {p.redFlags.length > 0 && (
               <div className="mt-6 rounded-xl border border-viz-4/40 bg-viz-4/5 p-4">
                 <p className="text-small font-semibold uppercase tracking-wide text-viz-4">Red flags</p>
@@ -233,32 +263,54 @@ export default function ResultsDeck(p: ResultsDeckProps) {
       });
     }
 
-    // 3 · Where the marks went
-    if (ranked && p.bridge.some((b) => b.lost > 0.5)) {
+    if (hasDiagnosis) {
+      const notes = [...p.dimensionNotes];
+      const loss = (label:string) => losses.find(b => b.label === label)?.lost ?? 0;
+      if (ranked) notes.sort((a,b) => loss(b.label) - loss(a.label));
+      const explain = !ranked ? 'Use the feedback from your answer to choose one change for your next attempt.'
+        : perfect ? 'You earned full marks on this attempt.'
+        : !p.bridge.length ? 'A breakdown by skill was not recorded for this attempt.'
+        : cost ? 'The biggest loss comes first. Check the evidence and try the suggested change.'
+        : 'The final score includes an adjustment outside the individual skills.';
       out.push({
-        id: 'gaps', label: 'Where marks went', icon: <TrendingDown className="h-4 w-4" />,
-        render: () => {
-          const ranked = [...p.dimensionNotes].sort((a, b) => a.pct - b.pct).slice(0, 3);
-          return (
+        id: 'gaps', label: diagnosis, icon: ranked ? <TrendingDown className="h-4 w-4" /> : <Target className="h-4 w-4" />,
+        render: () => (
             <div>
-              <PanelHeading eyebrow="Diagnosis" title="Where the marks went"
-                blurb="Ordered by what each gap actually cost — not by how low the percentage looked. A dimension can be 70% and still be your biggest loss if it carries the most weight." />
-              <PointsBridge steps={p.bridge} total={p.scale} finalScore={p.score} />
-              {ranked.length > 0 && (
-                <div className="mt-6 grid gap-4 md:grid-cols-3">
-                  {ranked.map((d) => (
-                    <div key={d.label} className="rounded-xl border border-border bg-card p-4">
-                      <p className="text-small font-semibold text-foreground">{d.label}</p>
-                      {d.gap && <p className="mt-2 text-small leading-relaxed text-muted-foreground"><span className="font-medium text-foreground/70">Gap: </span>{d.gap}</p>}
-                      {d.toImprove && <p className="mt-2 text-small leading-relaxed text-foreground/80"><span className="font-medium text-primary">Next time: </span>{d.toImprove}</p>}
-                    </div>
-                  ))}
+              <PanelHeading eyebrow={ranked ? 'Interview mode' : 'Learning mode'} title={diagnosis} blurb={explain} />
+              {scored && p.bridge.length > 0 && !perfect && (
+                <div className="mb-5">
+                  <div className="hidden sm:block"><PointsBridge steps={p.bridge} total={p.scale} finalScore={p.score} /></div>
+                  <dl className="divide-y divide-border rounded-lg border border-border px-3 text-small sm:hidden">
+                    {losses.map(s => <div key={s.label} className="flex justify-between gap-3 py-2">
+                      <dt>{s.label}</dt><dd className="shrink-0 font-semibold">{marks(s.lost)} lost</dd>
+                    </div>)}
+                    {adjustment !== 0 && <div className="flex justify-between gap-3 py-2">
+                      <dt>{Math.abs(adjustment) <= 0.5 ? 'Rounding' : adjustment > 0 ? 'Adjustment' : 'Credit'}</dt>
+                      <dd>{adjustment > 0 ? '-' : '+'}{marks(Math.abs(adjustment))}</dd>
+                    </div>}
+                    <div className="flex justify-between gap-3 py-2 font-semibold"><dt>Final score</dt><dd>{p.score}/{p.scale}</dd></div>
+                  </dl>
                 </div>
               )}
-              {/* The arithmetic backstop is a DETERMINISTIC check on the
-                  candidate's own calculation chain, not a model opinion — it
-                  belongs beside the marks it actually moved. */}
-              {p.backstop && (p.backstop.summary || (p.backstop.findings?.length ?? 0) > 0) && (
+              {notes.map((d,i) => (
+                <article key={d.label} className="border-t border-border py-4 first:border-t-0">
+                  <h3 className="flex flex-wrap items-baseline justify-between gap-2 text-body font-semibold">
+                    {d.label}
+                    {loss(d.label) > 0 && <span className="text-small text-muted-foreground">{marks(loss(d.label))} lost</span>}
+                  </h3>
+                  {d.evidence && <p className="mt-2 text-small leading-relaxed text-muted-foreground">{d.evidence}</p>}
+                  {d.gap && <p className="mt-2 text-small leading-relaxed text-foreground">{d.gap}</p>}
+                  {d.toImprove && <p className="mt-2 text-small leading-relaxed text-foreground">
+                    <span className="block font-semibold text-primary">Next time</span>{d.toImprove}</p>}
+                  {i === 0 && p.reasoning && <button type="button" onClick={() => go('review')}
+                    className="mt-3 inline-flex items-center gap-1.5 text-small font-semibold text-primary hover:underline">
+                    Try a change in your reasoning <ArrowRight className="h-4 w-4" />
+                  </button>}
+                </article>
+              ))}
+              {!notes.length && p.improvements.length > 0 &&
+                <ul className="list-disc space-y-2 pl-5 text-body">{p.improvements.map((item,i) => <li key={i}>{item}</li>)}</ul>}
+              {scored && p.backstop && (p.backstop.summary || (p.backstop.findings?.length ?? 0) > 0) && (
                 <div className="mt-6 rounded-xl border border-border bg-card p-5">
                   <p className="text-small font-semibold uppercase tracking-wide text-muted-foreground">Arithmetic check</p>
                   {p.backstop.summary && <p className="mt-2 text-small leading-relaxed text-foreground/80">{p.backstop.summary}</p>}
@@ -276,12 +328,11 @@ export default function ResultsDeck(p: ResultsDeckProps) {
                 </div>
               )}
             </div>
-          );
-        },
+        ),
       });
     }
 
-    // 4 · Case figures. Free/Lite get the panel with the figures WITHHELD —
+    // Case figures. Free/Lite get the panel with the figures WITHHELD —
     // titles and captions only, which say what is behind the lock without
     // being an answer. The figures themselves never reach this component for
     // those users, so there is nothing here to un-hide.
@@ -337,20 +388,29 @@ export default function ResultsDeck(p: ResultsDeckProps) {
               blurb="Compare your original words with one possible follow-up." />
             <div className="space-y-4">
               {p.yourLine!.exchanges!.map((ex, i) => (
-                <div key={i} className="rounded-xl border border-border bg-card p-4">
-                  {ex.turnId && p.attemptId && <Link className="mb-2 inline-block text-small font-semibold text-primary hover:underline"
-                    href={'/history/' + p.attemptId + '#turn-' + ex.turnId}>Turn {ex.turn} · See context</Link>}
-                  {ex.you_asked && <p className="text-small text-muted-foreground"><span className="font-semibold text-foreground/70">You: </span>{ex.you_asked}</p>}
-                  {ex.interviewer_said && ex.interviewer_said !== '\u2014' && (
-                    <p className="mt-1 text-small text-muted-foreground"><span className="font-semibold text-foreground/70">Interviewer: </span>{ex.interviewer_said}</p>
-                  )}
-                  {ex.stronger_version && (
-                    <p className="mt-2.5 rounded-lg border border-viz-good/30 bg-viz-good/[0.06] px-3 py-2 text-small leading-relaxed text-foreground/85">
-                      <span className="font-semibold text-viz-good">Try saying this. </span>{ex.stronger_version}
-                    </p>
-                  )}
-                  {ex.why && <p className="mt-1.5 text-[11px] text-muted-foreground">{ex.why}</p>}
-                </div>
+                <article key={i} className="rounded-xl border border-border bg-card p-4 sm:p-5">
+                  {ex.turnId && p.attemptId && <Link className="mb-3 inline-block text-small font-semibold text-primary hover:underline"
+                    href={'/history/' + p.attemptId + '#turn-' + ex.turnId}>See turn {ex.turn} in context</Link>}
+                  <div className={'grid gap-4' + (ex.stronger_version ? ' sm:grid-cols-2' : '')}>
+                    <div>
+                      <h3 className="text-small font-semibold">Your line</h3>
+                      <p className="mt-1 text-body leading-relaxed">{ex.you_asked}</p>
+                      {ex.interviewer_said && ex.interviewer_said !== '—' && (
+                        <p className="mt-3 text-small leading-relaxed text-muted-foreground">
+                          <span className="block font-medium">Interviewer</span>{ex.interviewer_said}
+                        </p>
+                      )}
+                    </div>
+                    {ex.stronger_version && (
+                      <div className="rounded-lg bg-viz-good/[0.06] p-3">
+                        <h3 className="text-small font-semibold text-viz-good">Try saying this</h3>
+                        <p className="mt-1 text-body leading-relaxed">{ex.stronger_version}</p>
+                      </div>
+                    )}
+                  </div>
+                  {ex.why && <p className="mt-4 border-t border-border pt-3 text-small leading-relaxed text-muted-foreground">
+                    <span className="block font-semibold text-foreground">Why this helps</span>{ex.why}</p>}
+                </article>
               ))}
             </div>
           </div>
@@ -359,15 +419,13 @@ export default function ResultsDeck(p: ResultsDeckProps) {
     }
 
     // 6 · The better line
-    const tc = p.topCandidate;
-    const hasTc = !!(tc?.walkthrough || (tc?.flow && tc.flow.length) || p.modelAnswer || p.workedSolution);
     if (hasTc) {
       out.push({
         id: 'top', label: 'A stronger line', icon: <Route className="h-4 w-4" />,
         render: () => (
           <div>
             <PanelHeading eyebrow="A stronger line" title={tc?.title || 'How a top candidate solves this'}
-              blurb="Not a model answer to memorise — the sequence of moves, so you can see where yours diverged." />
+              blurb="Follow the steps and look for the first decision you would make differently." />
             {tc?.flow && tc.flow.length > 0 && (
               <ol className="relative space-y-3 border-l-2 border-border pl-6">
                 {tc.flow.map((f, i) => (
@@ -480,70 +538,78 @@ export default function ResultsDeck(p: ResultsDeckProps) {
       ),
     });
 
-    return out;
-  }, [p]);
+    const order = ['verdict','review','gaps','scorecard','line','top','figures','third','yours'];
+    return out.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id));
+  }, [p, go]);
 
-  const count = sections.length;
-  const go = useCallback((i: number) => setActive(Math.max(0, Math.min(count - 1, i))), [count]);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const el = document.activeElement;
-      if (el && ['INPUT', 'TEXTAREA'].includes(el.tagName)) return;
-      if (e.key === 'ArrowRight') go(active + 1);
-      if (e.key === 'ArrowLeft') go(active - 1);
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, go]);
-
+  const active = Math.max(0,sections.findIndex(s => s.id === selected));
   const current = sections[active];
+  const count = sections.length;
+  const ids = sections.map(s => s.id).join(',');
+  useEffect(() => {
+    function readHash() {
+      const id = window.location.hash.slice(1);
+      select(ids.split(',').includes(id) ? id : 'verdict');
+    }
+    readHash();
+    window.addEventListener('hashchange', readHash);
+    return () => window.removeEventListener('hashchange', readHash);
+  }, [ids, select]);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[210px,1fr] lg:items-start">
-      {/* Rail — vertical on desktop, a scrollable chip row on phones. */}
-      <nav role="tablist" aria-label="Solution sections"
-        className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1 lg:sticky lg:top-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
-        {sections.map((s, i) => {
-          const on = i === active;
-          return (
-            <button key={s.id} role="tab" aria-selected={on} aria-controls={`panel-${s.id}`}
-              onClick={() => go(i)}
-              className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-left text-small font-medium transition-colors lg:rounded-lg lg:w-full ${
-                on ? 'bg-primary text-white' : 'bg-card text-muted-foreground hover:bg-muted hover:text-foreground border border-border lg:border-transparent'
-              }`}>
-              <span className={on ? 'text-white' : 'text-muted-foreground'}>{s.icon}</span>
-              <span className="whitespace-nowrap">{s.label}</span>
-            </button>
-          );
-        })}
+    <div ref={container} className="grid min-w-0 scroll-mt-24 gap-3 lg:grid-cols-[228px,minmax(0,1fr)] lg:items-start lg:gap-6">
+      <nav role="tablist" aria-label="Review sections" aria-orientation="vertical"
+        className="hidden gap-1 lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col lg:overflow-y-auto"
+        onKeyDown={e => {
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 :
+            ['ArrowRight','ArrowDown'].includes(e.key) ? (active+1)%count :
+            ['ArrowLeft','ArrowUp'].includes(e.key) ? (active+count-1)%count : null;
+          if (next === null || e.altKey || e.metaKey || e.ctrlKey) return;
+          e.preventDefault();
+          go(sections[next].id,'tab');
+        }}>
+        {sections.map((s,i) => (
+          <button key={s.id} type="button" role="tab" id={'tab-'+s.id} tabIndex={active === i ? 0 : -1}
+            aria-selected={active === i} aria-controls={'panel-'+s.id} onClick={() => go(s.id,'tab')}
+            className={'flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-small font-medium transition-colors ' +
+              (active === i ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-card hover:text-foreground')}>
+            <span className="shrink-0">{s.icon}</span>{s.label}
+          </button>
+        ))}
       </nav>
 
-      <div>
-        <section id={`panel-${current.id}`} role="tabpanel" aria-label={current.label}
-          className="animate-fade-in rounded-2xl border border-border bg-background p-6 shadow-sm sm:p-8">
-          {current.render()}
-        </section>
+      <label className="flex min-w-0 items-center gap-3 text-small font-medium lg:hidden">
+        <span className="sr-only">Review section</span>
+        <select value={current.id} onChange={e => go(e.target.value,'select')}
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-card px-3 text-base font-semibold text-foreground">
+          {sections.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+        <span aria-hidden="true" className="shrink-0 text-muted-foreground">{active+1} of {count}</span>
+      </label>
 
-        {/* Deck controls */}
+      <div className="min-w-0">
+        {sections.map(s => (
+          <section key={s.id} id={'panel-'+s.id} role="tabpanel" aria-label={s.label} tabIndex={-1}
+            hidden={current.id !== s.id}
+            className="min-w-0 rounded-2xl border border-border bg-background p-4 shadow-sm outline-none [overflow-wrap:anywhere] sm:p-7">
+            {/* Keep a private working copy and the selected map step alive between panels. */}
+            {(current.id === s.id || (s.id === 'review' && openedReview)) && s.render()}
+          </section>
+        ))}
+
         <div className="mt-4 flex items-center justify-between gap-3">
-          <button onClick={() => go(active - 1)} disabled={active === 0}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-small font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-40">
+          <button type="button" onClick={() => go(sections[active-1].id)} disabled={active === 0}
+            aria-label="Previous section"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 py-2 text-small font-medium transition-colors hover:bg-muted disabled:opacity-40">
             <ArrowLeft className="h-4 w-4" /> Back
           </button>
-          <div className="flex items-center gap-1.5" aria-hidden>
-            {sections.map((s, i) => (
-              <span key={s.id} className={`h-1.5 rounded-full transition-all ${i === active ? 'w-5 bg-primary' : 'w-1.5 bg-border'}`} />
-            ))}
-          </div>
-          <button onClick={() => go(active + 1)} disabled={active === count - 1}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-small font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-40">
-            Next <ArrowRight className="h-4 w-4" />
-          </button>
+          <span aria-hidden="true" className="hidden text-small text-muted-foreground lg:block">{active+1} of {count}</span>
+          {active < count - 1 &&
+            <button type="button" onClick={() => go(sections[active+1].id)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-small font-semibold text-primary-foreground transition-colors hover:bg-primary-hover">
+              {sections[active+1].label} <ArrowRight className="h-4 w-4 shrink-0" />
+            </button>}
         </div>
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          {active + 1} of {count} · use ← → to move
-        </p>
       </div>
     </div>
   );

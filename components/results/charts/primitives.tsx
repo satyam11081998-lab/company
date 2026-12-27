@@ -239,6 +239,11 @@ export interface BridgeStep {
   available: number;
 }
 
+export function marks(value: number) {
+  const rounded = Number(value.toFixed(2));
+  return rounded + (rounded === 1 ? ' mark' : ' marks');
+}
+
 /**
  * Where the marks went: a waterfall from 100 down to the awarded score.
  *
@@ -270,25 +275,18 @@ export function PointsBridge({
   const plotH = height - padT - padB;
 
   // Order by cost — the most expensive gap first is the whole point.
-  const ordered = [...steps].filter((s) => s.lost > 0.5).sort((a, b) => b.lost - a.lost);
+  const ordered = [...steps].filter((s) => s.lost > 0).sort((a, b) => b.lost - a.lost);
 
-  // RECONCILIATION. The bars must add up, or the figure is lying.
-  // Two things can make them not add up: sub-0.5 losses dropped by the filter
-  // above, and — the real one — a `score` that is not the sum of `breakdown`,
-  // which happens whenever the arithmetic backstop caps a guesstimate total.
-  // Without this bar the chart walks 100 down to 74 and then draws a final bar
-  // at 60, a 14-mark cliff with nothing explaining it, on the figure this file
-  // calls the most useful on the page.
-  const droppedLosses = steps.reduce((a, s) => a + (s.lost > 0.5 ? 0 : Math.max(0, s.lost)), 0);
-  const explained = ordered.reduce((a, s) => a + s.lost, 0) + droppedLosses;
-  const unexplained = total - explained - finalScore;
+  // Keep fractional losses. A separate adjustment explains a cap or credit.
+  const explained = ordered.reduce((a, s) => a + s.lost, 0);
+  const unexplained = Number((total - explained - finalScore).toFixed(2));
   const y = (v: number) => padT + plotH - (v / total) * plotH;
   const maxLoss = Math.max(1, ...ordered.map((s) => s.lost));
 
   // Geometry is computed up front rather than by mutating a running total
   // inside the render map — under React's double-invoked render that would
   // drift the floating bars down the chart on every second paint.
-  type Bar = { kind: 'total' | 'loss' | 'final'; label: string; value: number; available?: number; top: number; h: number; fill: string; text: string };
+  type Bar = { kind: 'total' | 'loss' | 'adjustment' | 'final'; label: string; value: number; available?: number; top: number; h: number; fill: string; text: string };
   const bars: Bar[] = [];
   bars.push({ kind: 'total', label: 'Available', value: total, top: y(total), h: plotH, fill: 'hsl(var(--viz-seq-2))', text: String(total) });
   let running = total;
@@ -300,23 +298,23 @@ export function PointsBridge({
       kind: 'loss', label: s.label, value: s.lost, available: s.available,
       top: y(from), h: Math.max(2, (s.lost / total) * plotH),
       fill: t > 0.75 ? 'hsl(var(--viz-seq-5))' : t > 0.5 ? 'hsl(var(--viz-seq-4))' : t > 0.25 ? 'hsl(var(--viz-seq-3))' : 'hsl(var(--viz-seq-2))',
-      text: `−${Math.round(s.lost)}`,
+      text: `−${Number(s.lost.toFixed(2))}`,
     });
   }
   // Everything the per-dimension bars do not explain, named honestly.
-  if (Math.abs(unexplained) >= 0.5 || droppedLosses >= 0.5) {
-    const amount = unexplained + droppedLosses * 0;
+  if (Math.abs(unexplained) > 0.5) {
+    const amount = unexplained;
     const frm = running;
     running -= amount;
     bars.push({
-      kind: 'loss',
+      kind: 'adjustment',
       label: amount >= 0 ? 'Adjustment' : 'Credit',
       value: Math.abs(amount),
       available: total,
       top: y(Math.max(frm, running)),
       h: Math.max(2, (Math.abs(amount) / total) * plotH),
       fill: 'hsl(var(--viz-3))',
-      text: `${amount >= 0 ? '\u2212' : '+'}${Math.round(Math.abs(amount))}`,
+      text: `${amount >= 0 ? '\u2212' : '+'}${Number(Math.abs(amount).toFixed(2))}`,
     });
   }
   bars.push({ kind: 'final', label: 'Your score', value: finalScore, top: y(finalScore), h: (Math.max(0, finalScore) / total) * plotH, fill: 'hsl(var(--viz-1))', text: String(Math.round(finalScore)) });
@@ -327,7 +325,7 @@ export function PointsBridge({
   return (
     <figure className="relative m-0">
       <svg viewBox={`0 0 ${W} ${height}`} className="w-full" role="img"
-        aria-label={`From ${total} available marks down to ${finalScore}. ${ordered.map((s) => `${s.label} cost ${Math.round(s.lost)}`).join('; ')}.`}>
+        aria-label={`From ${total} available marks down to ${finalScore}. ${ordered.map((s) => `${s.label} cost ${Number(s.lost.toFixed(2))}`).join('; ')}.`}>
         {/* Baseline only — a full grid would be noise on eight bars */}
         <line x1={padL} y1={padT + plotH} x2={W - padR} y2={padT + plotH}
           stroke="hsl(var(--viz-grid))" strokeWidth={1} />
@@ -353,8 +351,8 @@ export function PointsBridge({
                 onMouseEnter={() => setTip({
                   x: cxCol, y: top,
                   title: b.label,
-                  lines: b.kind === 'loss'
-                    ? [`${Math.round(b.value)} marks dropped`, `out of ${Math.round(b.available ?? 0)} available here`]
+                  lines: b.kind === 'adjustment' ? [marks(b.value)] : b.kind === 'loss'
+                    ? [`${marks(b.value)} dropped`, `out of ${Math.round(b.available ?? 0)} available here`]
                     : b.kind === 'total' ? ['Marks available across all dimensions'] : [`${Math.round(finalScore)} of ${total} awarded`],
                 })}
                 onMouseLeave={() => setTip(null)} />
@@ -383,41 +381,27 @@ export interface DimBar {
  * from reading as a contradiction.
  */
 export function DimensionBars({ data }: { data: DimBar[] }) {
-  const [tip, setTip] = useState<TipState | null>(null);
-  const W = 640;
-  const rowH = 34;
-  const labelW = 190;
-  const H = data.length * rowH + 8;
-  const trackW = W - labelW - 56;
-
+  // Responsive text stays legible on phones and in the narrow column alongside the radar.
   return (
-    <figure className="relative m-0">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img"
-        aria-label={data.map((d) => `${d.label}: ${d.earned} of ${d.available}`).join('. ')}>
-        {data.map((d, i) => {
+    <figure className="m-0">
+      <dl className="space-y-4">
+        {data.map(d => {
           const pct = d.available ? Math.max(0, Math.min(1, d.earned / d.available)) : 0;
-          const yTop = i * rowH + 8;
-          const fill = pct >= 0.75 ? 'hsl(var(--viz-good))' : pct >= 0.5 ? 'hsl(var(--viz-4))' : 'hsl(var(--viz-critical))';
+          const tone = pct >= 0.75 ? 'bg-viz-good' : pct >= 0.5 ? 'bg-viz-4' : 'bg-viz-critical';
           return (
-            <g key={d.label}>
-              <text x={0} y={yTop + 11} className="fill-foreground/80 text-[11px] font-medium">
-                {d.label.length > 26 ? `${d.label.slice(0, 25)}…` : d.label}
-              </text>
-              {/* Track */}
-              <rect x={labelW} y={yTop + 2} width={trackW} height={12} rx={4} fill="hsl(var(--muted))" />
-              {/* Fill — rounded end anchored to the baseline */}
-              <rect x={labelW} y={yTop + 2} width={Math.max(3, trackW * pct)} height={12} rx={4} fill={fill} />
-              <text x={labelW + trackW + 8} y={yTop + 12} className="fill-foreground text-[11px] font-semibold">
-                {Math.round(d.earned)}<tspan className="fill-muted-foreground font-normal">/{d.available}</tspan>
-              </text>
-              <rect x={0} y={yTop} width={W} height={rowH - 4} fill="transparent" className="cursor-pointer"
-                onMouseEnter={() => setTip({ x: labelW + trackW * pct, y: yTop + 8, title: d.label, lines: [`${Math.round(d.earned)} of ${d.available} marks`, `${Math.round(pct * 100)}%`] })}
-                onMouseLeave={() => setTip(null)} />
-            </g>
+            <div key={d.label} className="grid grid-cols-[minmax(0,1fr),auto] items-baseline gap-x-2 gap-y-1 text-small">
+              <dt className="font-medium">{d.label}</dt>
+              <dd className="tabular-nums">
+                <strong>{Number(d.earned.toFixed(2))}</strong>/{d.available}
+                <span className="ml-2 text-muted-foreground">{Math.round(pct * 100)}%</span>
+              </dd>
+              <dd aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded-full bg-muted">
+                <div className={'h-full rounded-full ' + tone} style={{width:(pct * 100)+'%'}} />
+              </dd>
+            </div>
           );
         })}
-      </svg>
-      <ChartTooltip tip={tip} width={W} />
+      </dl>
       {/* Status colour is never alone — say what the bands mean. */}
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: 'hsl(var(--viz-good))' }} aria-hidden />Solid (75%+)</span>
