@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -80,7 +81,7 @@ You're advising the leadership team. Based on the situation above:
 Submit a structured answer when you're done.`;
 }
 
-export async function POST(
+async function servePOST(
   _req: Request,
   { params }: { params: { briefId: string } },
 ) {
@@ -92,10 +93,10 @@ export async function POST(
     // `payload.error` toast surfaces the real message instead of a bare
     // "Failed (HTTP 500)".
     console.error('news-to-case fatal', err);
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 96, err);
   }
 }
 
@@ -131,10 +132,10 @@ async function runPost(briefId: string | undefined) {
     .eq('source_brief_id', briefId)
     .maybeSingle();
   if (existingErr) {
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 135, existingErr);
   }
   if (existing?.id) {
     return NextResponse.json({ case_id: existing.id });
@@ -171,10 +172,10 @@ async function runPost(briefId: string | undefined) {
     .eq('id', briefId)
     .maybeSingle<NewsRow>();
   if (newsErr) {
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 175, newsErr);
   }
   if (!news) {
     return NextResponse.json({ error: 'Brief not found' }, { status: 404 });
@@ -250,11 +251,13 @@ async function runPost(briefId: string | undefined) {
     // Surface the actual postgres error so the toast on the frontend
     // shows something actionable instead of a generic "Failed to create case".
     console.error('news-to-case insert failed', { briefId, userId: user.id, err: insertErr });
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 254);
   }
 
   return NextResponse.json({ case_id: inserted.id });
 }
+
+export const POST = withIncident('/api/news/[briefId]/to-case', 'POST', servePOST);

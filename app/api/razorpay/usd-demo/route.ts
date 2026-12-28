@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
@@ -11,7 +12,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 // Separate from all entitlement writes. No tier, coupon or subscription user_id
 // on demo orders, so even a delayed order.paid cannot grant a subscription.
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   if (req.headers.get('origin') !== new URL(req.url).origin ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json') {
     return fail('Use the admin checkout page.', 403);
@@ -76,3 +77,5 @@ export async function POST(req: Request) {
       : 'Could not confirm the payment. Check Razorpay before retrying.', 502);
   }
 }
+
+export const POST = withIncident('/api/razorpay/usd-demo', 'POST', servePOST);

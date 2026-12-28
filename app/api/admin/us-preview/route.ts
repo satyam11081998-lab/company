@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { ADMIN_PREVIEW_COOKIE, ADMIN_PREVIEW_MAX_AGE } from '@/lib/admin-preview';
@@ -19,7 +20,7 @@ function safePath(raw: FormDataEntryValue | null, fallback: string): string {
   return s.startsWith('/') && !s.startsWith('//') && !s.includes('\\') ? s : fallback;
 }
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   let form: FormData;
   try {
     form = await req.formData();
@@ -52,3 +53,5 @@ export async function POST(req: Request) {
   });
   return res;
 }
+
+export const POST = withIncident('/api/admin/us-preview', 'POST', servePOST);

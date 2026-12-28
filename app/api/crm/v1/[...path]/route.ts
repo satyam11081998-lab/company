@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 /**
  * MECE CRM REST API v1 (Zoho CRM API–style). Authenticate with
  *   Authorization: Bearer mcrm_xxxxxxxx_…
@@ -182,9 +183,14 @@ async function handle(req: Request, path: string[], method: string) {
 }
 
 type P = { params: { path: string[] } };
-export const GET = (req: Request, { params }: P) => handle(req, params.path ?? [], 'GET');
-export const POST = (req: Request, { params }: P) => handle(req, params.path ?? [], 'POST');
-export const PUT = (req: Request, { params }: P) => handle(req, params.path ?? [], 'PUT');
-export const PATCH = (req: Request, { params }: P) => handle(req, params.path ?? [], 'PATCH');
-export const DELETE = (req: Request, { params }: P) => handle(req, params.path ?? [], 'DELETE');
+const serveGET = (req: Request, { params }: P) => handle(req, params.path ?? [], 'GET');
+const servePOST = (req: Request, { params }: P) => handle(req, params.path ?? [], 'POST');
+const servePUT = (req: Request, { params }: P) => handle(req, params.path ?? [], 'PUT');
+const servePATCH = (req: Request, { params }: P) => handle(req, params.path ?? [], 'PATCH');
+const serveDELETE = (req: Request, { params }: P) => handle(req, params.path ?? [], 'DELETE');
 
+export const GET = withIncident('/api/crm/v1/[...path]', 'GET', serveGET);
+export const POST = withIncident('/api/crm/v1/[...path]', 'POST', servePOST);
+export const PUT = withIncident('/api/crm/v1/[...path]', 'PUT', servePUT);
+export const PATCH = withIncident('/api/crm/v1/[...path]', 'PATCH', servePATCH);
+export const DELETE = withIncident('/api/crm/v1/[...path]', 'DELETE', serveDELETE);

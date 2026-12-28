@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { fetchFileStream, isDrivePath, driveFileId } from '@/lib/google-drive';
@@ -18,7 +19,7 @@ const CONTENT_TYPES: Record<string, string> = {
  * or redirects to a short-lived signed URL (legacy Supabase bucket files).
  * The storage provider is never visible to the user.
  */
-export async function GET(
+async function serveGET(
   _req: Request,
   { params }: { params: { deckId: string } }
 ) {
@@ -65,11 +66,13 @@ export async function GET(
       .from('skeletons')
       .createSignedUrl(deck.storage_path, 120);
     if (signError || !signed?.signedUrl) {
-      return NextResponse.json({ error: 'Could not prepare download' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Could not prepare download' }, { status: 500 }), 69);
     }
     return NextResponse.redirect(signed.signedUrl, 307);
   } catch (err: any) {
     console.error('Vault file error:', err);
-    return NextResponse.json({ error: 'Download failed' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Download failed' }, { status: 500 }), 74, err);
   }
 }
+
+export const GET = withIncident('/api/skeletons/file/[deckId]', 'GET', serveGET);

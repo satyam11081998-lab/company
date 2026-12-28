@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -23,7 +24,7 @@ function isMissingTable(error: { code?: string; message?: string } | null | unde
   );
 }
 
-export async function GET(request: Request) {
+async function serveGET(request: Request) {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
       .limit(200);
     if (error) {
       if (isMissingTable(error)) return NextResponse.json({ briefs: [] });
-      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 44, error);
     }
     return NextResponse.json({ briefs: data ?? [] });
   }
@@ -61,9 +62,11 @@ export async function GET(request: Request) {
     .maybeSingle();
   if (error) {
     if (isMissingTable(error)) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
-    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 65, error);
   }
   if (!data) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
 
   return NextResponse.json({ topic: data.topic, brief: data.brief });
 }
+
+export const GET = withIncident('/api/abstract-briefs', 'GET', serveGET);

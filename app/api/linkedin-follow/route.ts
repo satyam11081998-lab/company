@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -17,7 +18,7 @@ import { createServiceClient } from '@/lib/supabase/service';
  * Idempotent: the conditional `.is('linkedin_follow_claimed_at', null)`
  * makes double-clicks, two open tabs, and replayed requests a no-op.
  */
-export async function POST() {
+async function servePOST() {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
@@ -46,7 +47,9 @@ export async function POST() {
     .select('id');
   if (updateError) {
     console.error('[linkedin-follow] claim failed:', updateError);
-    return NextResponse.json({ error: 'claim failed' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'claim failed' }, { status: 500 }), 50, updateError);
   }
   return NextResponse.json({ claimed: true, alreadyClaimed: !updated?.length });
 }
+
+export const POST = withIncident('/api/linkedin-follow', 'POST', servePOST);

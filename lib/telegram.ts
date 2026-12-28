@@ -30,7 +30,7 @@ export async function notifyAdmin(message: string): Promise<boolean> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: message,
+        text: message.slice(0,3900),
         disable_web_page_preview: true,
       }),
       // Never let a slow Telegram hold a payment webhook open.
@@ -40,7 +40,9 @@ export async function notifyAdmin(message: string): Promise<boolean> {
       console.error('[telegram] send failed', res.status);
       return false;
     }
-    return (await res.json()).ok === true;
+    const acknowledged = (await res.json()).ok === true;
+    if (!acknowledged) console.error('[telegram] message rejected');
+    return acknowledged;
   } catch {
     console.error('[telegram] acknowledgement unavailable');
     return false;

@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import type { UserRow } from '@/lib/types';
@@ -14,7 +15,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
  * GPT-4o call is spent. The backend re-checks independently: this proxy is a
  * convenience, not the security boundary.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -52,10 +53,10 @@ export async function POST(req: Request) {
       cache: 'no-store',
     });
   } catch {
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'The drafting service is unreachable. Write the two lines by hand.' },
       { status: 502 },
-    );
+    ), 56);
   }
 
   const payload = await upstream.json().catch(() => null);
@@ -67,3 +68,5 @@ export async function POST(req: Request) {
 
   return NextResponse.json(payload);
 }
+
+export const POST = withIncident('/api/admin/certificates/draft', 'POST', servePOST);

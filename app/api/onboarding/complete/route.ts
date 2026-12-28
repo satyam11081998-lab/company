@@ -1,3 +1,4 @@
+import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { validateOnboarding, type OnboardingFormData } from '@/lib/types-onboarding';
@@ -18,7 +19,7 @@ import { isIntlMarket } from '@/lib/market';
  * policy is read-only, add `using (auth.uid() = id)` on update + a matching
  * with check clause.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const {
@@ -63,10 +64,10 @@ export async function POST(req: Request) {
 
     const { error } = await supabase.from('users').update(patch).eq('id', user.id);
     if (error) {
-      return NextResponse.json(
+      return atFailure(NextResponse.json(
         { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
-      );
+      ), 67, error);
     }
 
     // ── Welcome email ──────────────────────────────────────────────────
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
         await sendWelcomeEmail(user.email, { name: patch.full_name, intl });
       }
     } catch (e) {
-      console.error('[onboarding] welcome email failed:', e);
+      await reportServerIncident('/api/onboarding/complete','POST','partial','Send welcome email',e);
     }
 
     // ── Admin alert ────────────────────────────────────────────────────
@@ -136,9 +137,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error('onboarding/complete fatal', err);
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 140, err);
   }
 }
+
+export const POST = withIncident('/api/onboarding/complete', 'POST', servePOST);

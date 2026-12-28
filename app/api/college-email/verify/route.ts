@@ -1,3 +1,4 @@
+import { withIncident, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -14,7 +15,7 @@ import { createServiceClient } from '@/lib/supabase/service';
  * Redirects to /profile?college=verified on success and ?college=error on
  * failure, with a `reason` query string for debugging in the UI toast.
  */
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const url = new URL(req.url);
   const rawToken = url.searchParams.get('token');
   const uid = url.searchParams.get('uid');
@@ -35,13 +36,14 @@ export async function GET(req: Request) {
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-    const { data: row } = await admin
+    const { data: row, error: lookupErr } = await admin
       .from('college_email_verifications')
       .select('id, email, expires_at')
       .eq('user_id', uid)
       .eq('token_hash', tokenHash)
       .maybeSingle();
 
+    if (lookupErr) throw lookupErr;
     if (!row) return fail('Invalid or expired link');
     if (new Date(row.expires_at).getTime() < Date.now()) {
       // Clean up expired row.
@@ -56,14 +58,16 @@ export async function GET(req: Request) {
         college_email_verified_at: new Date().toISOString(),
       })
       .eq('id', uid);
-    if (updateErr) return fail(`Could not mark verified: ${updateErr.message}`);
+    if (updateErr) throw updateErr;
 
     // Burn the token so it can't be reused.
     await admin.from('college_email_verifications').delete().eq('id', row.id);
 
     return NextResponse.redirect(`${profileUrl}?college=verified`);
   } catch (err: any) {
-    console.error('college-email/verify fatal', err);
-    return fail(err?.message ?? 'Server error');
+    await reportServerIncident('/api/college-email/verify','GET','partial','Verify college email',err);
+    return fail('Verification could not finish. Please try again.');
   }
 }
+
+export const GET = withIncident('/api/college-email/verify', 'GET', serveGET);

@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -16,7 +17,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
  * Streams the PDF directly from Google Drive / storage to FastAPI so backend
  * requires no Drive auth setup.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -86,10 +87,10 @@ export async function POST(req: Request) {
         cache: 'no-store',
       });
     } catch (err: any) {
-      return NextResponse.json(
+      return atFailure(NextResponse.json(
         { error: `Backend service is unreachable at ${API_URL}.` },
         { status: 502 },
-      );
+      ), 90, err);
     }
 
     const payload = await upstream.json().catch(() => null);
@@ -101,6 +102,8 @@ export async function POST(req: Request) {
     return NextResponse.json(payload);
   } catch (err: any) {
     console.error('Deck processing proxy error:', err);
-    return NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: err.message || 'Internal error' }, { status: 500 }), 105, err);
   }
 }
+
+export const POST = withIncident('/api/admin/decks/process', 'POST', servePOST);

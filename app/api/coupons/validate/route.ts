@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -19,7 +20,7 @@ import { loadCoupon, checkCoupon, normalizeCode, isValidCodeShape } from '@/lib/
 
 const rateLimit = new Map<string, number>();
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -76,6 +77,8 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error('coupon validate error:', err);
-    return NextResponse.json({ error: 'Could not validate the coupon' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Could not validate the coupon' }, { status: 500 }), 80, err);
   }
 }
+
+export const POST = withIncident('/api/coupons/validate', 'POST', servePOST);

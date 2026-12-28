@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { verifyUnsubToken } from '@/lib/email/send';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -23,7 +24,7 @@ function html(body: string, status: number) {
   return new NextResponse(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const token = new URL(req.url).searchParams.get('token');
   const userId = verifyUnsubToken(token);
   if (!userId) {
@@ -51,7 +52,7 @@ export async function GET(req: Request) {
 // One-click unsubscribe (RFC 8058): Gmail / Apple Mail POST here when the user
 // taps the native "Unsubscribe" in the header. Same effect as GET, no page body.
 // Pairs with the List-Unsubscribe + List-Unsubscribe-Post headers set in send.ts.
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const token = new URL(req.url).searchParams.get('token');
   const userId = verifyUnsubToken(token);
   if (!userId) return new NextResponse('invalid token', { status: 400 });
@@ -60,7 +61,10 @@ export async function POST(req: Request) {
     await db.from('users').update({ marketing_opt_out: true }).eq('id', userId);
   } catch (e) {
     console.error('[unsubscribe] POST update failed:', e);
-    return new NextResponse('error', { status: 500 });
+    return atFailure(new NextResponse('error', { status: 500 }), 64, e);
   }
   return new NextResponse('OK', { status: 200 });
 }
+
+export const GET = withIncident('/api/unsubscribe', 'GET', serveGET);
+export const POST = withIncident('/api/unsubscribe', 'POST', servePOST);

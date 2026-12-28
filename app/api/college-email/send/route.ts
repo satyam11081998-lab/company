@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient } from '@/lib/supabase/server';
@@ -18,7 +19,7 @@ import { collegeVerificationEmail } from '@/lib/email/templates';
  * without emailing it and silently creates a separate free `auth.users` row if
  * the college email does not already exist in Supabase Auth.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const {
@@ -73,10 +74,10 @@ export async function POST(req: Request) {
     }
 
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json(
+      return atFailure(NextResponse.json(
         { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
-      );
+      ), 77);
     }
 
     // Generate the token & its hash. Raw token only travels in the email URL.
@@ -100,10 +101,10 @@ export async function POST(req: Request) {
       .select('id')
       .single();
     if (insertErr) {
-      return NextResponse.json(
+      return atFailure(NextResponse.json(
         { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
-      );
+      ), 104, insertErr);
     }
 
     // Build the verify URL we want the user to land on when they click the email.
@@ -139,9 +140,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error('college-email/send fatal', err);
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    );
+    ), 143, err);
   }
 }
+
+export const POST = withIncident('/api/college-email/send', 'POST', servePOST);

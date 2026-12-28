@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 import { runLifecycle } from '@/lib/lifecycle/run';
@@ -26,7 +27,7 @@ export const maxDuration = 60;
  *   ?dry=1          build and report, send nothing, write nothing
  *   ?force=1        ignore the hour window and the already-ran ledger
  */
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get('authorization') ?? '';
   const alt = req.headers.get('x-cron-secret') ?? '';
@@ -51,6 +52,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: errors.length === 0, ...result, ...(errors.length ? { errors } : {}) });
   } catch (e) {
     console.error('[cron/daily-email] failed:', e);
-    return NextResponse.json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) }, { status: 500 });
+    return atFailure(NextResponse.json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) }, { status: 500 }), 55, e);
   }
 }
+
+export const GET = withIncident('/api/cron/daily-email', 'GET', serveGET);

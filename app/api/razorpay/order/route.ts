@@ -1,3 +1,4 @@
+import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
 import { createClient } from '@/lib/supabase/server';
@@ -19,7 +20,7 @@ const rateLimit = new Map<string, number>();
 // only one or two attempts.
 const MAX_ATTEMPTS_PER_HOUR = 6;
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -79,7 +80,7 @@ export async function POST(req: Request) {
     const mk = await marketForCheckout(guardDb, user.id, req);
     if (!mk.ok) {
       console.error('[order] market read failed:', mk.error);
-      return NextResponse.json({ error: 'Could not start checkout. Please try again.' }, { status: 503 });
+      return atFailure(NextResponse.json({ error: 'Could not start checkout. Please try again.' }, { status: 503 }), 83, mk.error);
     }
     const body = await req.json();
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -222,20 +223,16 @@ export async function POST(req: Request) {
         // Most likely cause: International Payments not yet activated on the
         // Razorpay account (Dashboard → Settings → International payments).
         console.error('[order] international order create failed', currency);
-        await notifyAdmin(
-          `⚠️ MECE: a ${currency} order failed to create for ${user.email || user.id} (${notes.tier}). ` +
-          `Check that International Payments is enabled on Razorpay.`,
-        );
-        return NextResponse.json(
+        return atFailure(NextResponse.json(
           { error: 'International checkout is temporarily unavailable. Please try again later or email team@mece.in.' },
           { status: 503 },
-        );
+        ), 226, e);
       }
       throw e;
     }
 
     if (!order?.id || order.currency !== currency || Number(order.amount) !== amount) {
-      return NextResponse.json({ error: 'Payment provider returned an unexpected order.' }, { status: 502 });
+      return atFailure(NextResponse.json({ error: 'Payment provider returned an unexpected order.' }, { status: 502 }), 235);
     }
 
     // Log the attempt (audit trail + the counter the abuse guard reads above).
@@ -262,7 +259,7 @@ export async function POST(req: Request) {
         }
       }
     } catch (e) {
-      console.error('[order] attempt log/alert failed:', e);
+      await reportServerIncident('/api/razorpay/order','POST','partial','Save order attempt',e,undefined,{order:order.id});
     }
 
     // key_id is the PUBLIC half of the key pair (Razorpay checkout needs it in
@@ -270,11 +267,12 @@ export async function POST(req: Request) {
     // that created this order — no separate NEXT_PUBLIC_ setting to forget
     // (it was missing on Vercel, 2026-10-08). The secret never leaves here.
     return NextResponse.json({ id: order.id, currency, amount, key_id: process.env.RAZORPAY_KEY_ID });
-  } catch {
-    console.error("Razorpay Create Order Error");
-    return NextResponse.json(
+  } catch (error) {
+    return atFailure(NextResponse.json(
       { error: 'Failed to create payment order' },
       { status: 500 }
-    );
+    ), 271, error);
   }
 }
+
+export const POST = withIncident('/api/razorpay/order', 'POST', servePOST);

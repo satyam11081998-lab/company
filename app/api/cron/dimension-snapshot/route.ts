@@ -1,8 +1,9 @@
+import { withIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { writeForUser } from '@/lib/dashboard/snapshot-writer';
 
-export async function POST(request: Request) {
+async function servePOST(request: Request) {
   const authHeader = request.headers.get('authorization');
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -39,3 +40,5 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ success: true, processed });
 }
+
+export const POST = withIncident('/api/cron/dimension-snapshot', 'POST', servePOST);

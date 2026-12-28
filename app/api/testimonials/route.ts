@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getPublishedTestimonials, getTeamMembers } from '@/lib/testimonials';
@@ -5,7 +6,7 @@ import { getPublishedTestimonials, getTeamMembers } from '@/lib/testimonials';
 export const dynamic = 'force-dynamic';
 
 // GET /api/testimonials?type=testimonial | team
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const url = new URL(req.url);
   const type = url.searchParams.get('type') ?? 'testimonial';
   const supabase = createClient();
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
 }
 
 // POST /api/testimonials  → user submission (status: pending)
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
 
@@ -44,6 +45,9 @@ export async function POST(req: Request) {
     source: 'user',
   });
 
-  if (error) return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+  if (error) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 48, error);
   return NextResponse.json({ ok: true }, { status: 201 });
 }
+
+export const GET = withIncident('/api/testimonials', 'GET', serveGET);
+export const POST = withIncident('/api/testimonials', 'POST', servePOST);

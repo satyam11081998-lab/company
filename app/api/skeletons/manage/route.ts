@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
@@ -7,7 +8,7 @@ import { deleteFile, isDrivePath, driveFileId } from '@/lib/google-drive';
  * Admin-only deck management that needs server credentials:
  * deletion removes the catalogue row AND the backing file (Drive or bucket).
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
         .eq('id', body.deckId)
         .select('slug')
         .maybeSingle();
-      if (updErr) return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+      if (updErr) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 48, updErr);
       if (updated?.slug) {
         // Bust the ISR cache for the public deck page so the new lock is live now.
         revalidatePath(`/decks/${updated.slug}`);
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
     const { error: rowError } = await supabase
       .from('deck_skeletons').delete().eq('id', deck.id);
     if (rowError) {
-      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 70, rowError);
     }
 
     // Best-effort file cleanup — the catalogue row is already gone.
@@ -83,6 +84,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true });
   } catch (err: any) {
     console.error('Vault manage error:', err);
-    return NextResponse.json({ error: 'Operation failed' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Operation failed' }, { status: 500 }), 87, err);
   }
 }
+
+export const POST = withIncident('/api/skeletons/manage', 'POST', servePOST);

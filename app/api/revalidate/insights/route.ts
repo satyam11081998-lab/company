@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { SITE_URL } from '@/lib/seo';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * for instant Bing / ChatGPT Search / Perplexity indexing when INDEXNOW_KEY
  * is configured. Auth: shared CRON_SECRET.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const secret = (process.env.CRON_SECRET || '').trim();
   const auth = req.headers.get('authorization') || '';
   const headerSecret = (req.headers.get('x-cron-secret') || '').trim();
@@ -96,3 +97,5 @@ export async function POST(req: Request) {
     ...(indexnowStatus !== null ? { indexnow_status: indexnowStatus } : {}),
   });
 }
+
+export const POST = withIncident('/api/revalidate/insights', 'POST', servePOST);

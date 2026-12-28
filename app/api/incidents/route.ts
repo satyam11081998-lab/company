@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import { notifyAdmin } from '@/lib/telegram';
-import { areas, faults } from '@/lib/incident-types';
+import { areas, faults, screens, signals } from '@/lib/incident-types';
 
 const reply = (notified = false, status = 200) =>
   NextResponse.json({ notified }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -35,8 +35,11 @@ export async function POST(request: Request) {
   if (!body || typeof body !== 'object') return reply(false, 400);
   try {
     if (body.kind === 'diagnostic' && Object.keys(body).length === 1) return await diagnostic();
-    const { area, kind } = body;
-    if (Object.keys(body).length !== 2 || !areas.includes(area) || !faults.includes(kind)) return reply(false, 400);
+    const { area, kind, screen, signal, status } = body;
+    if (Object.keys(body).some(k => !['area','kind','screen','signal','status'].includes(k)) ||
+        !areas.includes(area) || !faults.includes(kind) ||
+        (screen !== undefined && !screens.includes(screen)) || (signal !== undefined && !signals.includes(signal)) ||
+        (status !== undefined && (!Number.isInteger(status) || status < 500 || status > 599))) return reply(false, 400);
     const now = Date.now();
     const key = 'ops.incident.' + area;
     if ((cooldown.get(key) || 0) > now) return reply();
@@ -51,7 +54,15 @@ export async function POST(request: Request) {
         .lt('updated_at', new Date(now - 30000).toISOString()).select('key').maybeSingle();
       if (!data) return reply();
     }
-    return reply(await notifyAdmin('MECE website | ' + area + ' | ' + kind + ' failure'));
+    const ref = crypto.randomUUID().slice(0,13);
+    const version = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0,10) || 'local';
+    console.error('[browser incident]', ref, area, kind, screen, signal, status);
+    return reply(await notifyAdmin([
+      '[' + (kind === 'network' ? 'MEDIUM' : 'HIGH') + '] MECE | browser report | ' + version + ' | ' + ref,
+      new Date(now).toISOString() + ' | ' + area + ' | ' + kind,
+      [screen, signal, status ? 'HTTP ' + status : null].filter(Boolean).join(' | '),
+      kind === 'network' ? 'Check availability and connection errors.' : 'Check browser and server logs for this screen and time.',
+    ].filter(Boolean).join('\n')));
   } catch {
     return reply(false, 503);
   }

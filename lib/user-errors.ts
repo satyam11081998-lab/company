@@ -1,10 +1,10 @@
-import { areaFor, type Area, type Fault } from './incident-types';
+import { areaFor, type Area, type Fault, type BrowserContext } from './incident-types';
 
 export const retry = 'Something went wrong. Please try again in a moment.';
 export const reported = "Something went wrong. We've notified the team. Please try again in a moment.";
 const pending = new Map<Area, { until: number; result: Promise<boolean> }>();
 
-export function reportFault(kind: Fault, area?: Area, acknowledged = false): Promise<boolean> {
+export function reportFault(kind: Fault, area?: Area, acknowledged = false, context?: BrowserContext): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   const section = area || areaFor(window.location.pathname);
   const recent = pending.get(section);
@@ -13,7 +13,7 @@ export function reportFault(kind: Fault, area?: Area, acknowledged = false): Pro
     try {
       const res = await window.fetch('/api/incidents', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, area: section }), keepalive: true,
+        body: JSON.stringify({ kind, area: section, ...context }), keepalive: true,
         referrerPolicy: 'origin', signal: AbortSignal.timeout(8000),
       });
       return res.ok && (await res.json()).notified === true;

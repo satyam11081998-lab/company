@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic';
  * Auth: the shared CRON_SECRET, accepted the same two ways as the cron route.
  * It can only mark "/" stale — no data in or out.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const secret = (process.env.CRON_SECRET || '').trim();
   const auth = req.headers.get('authorization') || '';
   const headerSecret = (req.headers.get('x-cron-secret') || '').trim();
@@ -35,3 +36,5 @@ export async function POST(req: Request) {
   revalidatePath('/', 'page');
   return NextResponse.json({ ok: true, revalidated: '/' });
 }
+
+export const POST = withIncident('/api/revalidate/home', 'POST', servePOST);

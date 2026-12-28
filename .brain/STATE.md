@@ -1,24 +1,24 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 17:21 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 22:20 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/learner-communications (frontend) / main (backend)
+**Branch:** feat/incident-detail (frontend) / feat/incident-detail (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-28 17:21 UTC
+**Last sync:** 2026-12-28 22:20 UTC
 
 ## Last 5 commits — frontend
-- 44201de Add private incident reporting, safe recovery across student flows and collapsible dashboard menus (Codex, 2026-12-28)
-- a686556 Add consent-scoped practice reminders with seven stages, fictional previews and quiet periods (Codex, 2026-12-28)
+- 89eb857 Add consent-based practice journeys, private incident alerts and collapsible IN and US dashboard menus (satyam11081998-lab, 2026-12-28)
 - 730c1e4 Add private assumption comparisons, scored-review suggestions and read-only CRM learning, campus and journey reports (satyam11081998-lab, 2026-12-28)
 - 223ffe9 Add zoom, full-screen branch navigation, replay and private image previews to reasoning maps (satyam11081998-lab, 2026-12-28)
 - 96a82b2 Guard marketing delivery, route open support cases and correct CRM response and status reporting (satyam11081998-lab, 2026-12-28)
+- 961706d Add admin dropdowns to switch conversation and analysis AI to top models (SatyamSK, 2026-12-28)
 
 ## Last 5 commits — backend
+- 2fb7450 Trace MECE incidents to failing code, provider and release without exposing student data (Codex, 2026-12-29)
 - 7f1f72a Mask API and interview stream failures and send fixed-category Telegram incident alerts (satyam11081998-lab, 2026-12-28)
 - 3eef109 Add live admin switching for conversation and analysis to top models (GPT-5/6/Astra, Claude 5, Gemini 4) (SatyamSK, 2026-12-28)
 - 65e7192 Trace practice reasoning, reconcile quantitative feedback and flag suggested CV metrics (satyam11081998-lab, 2026-12-27)
 - db9b73b Auto-publish up to 4 insights/day without Telegram approval and sharpen AEO prompts (SatyamSK, 2026-12-27)
-- 574c4a5 Ground news and abstract GD briefs with live web reading links, past-present-future timeline, voices, and related topics (SatyamSK, 2026-12-24)
 
 ## Open feature branches (not merged into main)
 - (none)

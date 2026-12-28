@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -24,7 +25,7 @@ const CONTENT_TYPES: Record<string, string> = {
  * our domain; legacy Supabase-bucket paths redirect to a short-lived signed URL.
  * The storage provider is never visible to the reviewer.
  */
-export async function GET(
+async function serveGET(
   req: Request,
   { params }: { params: { submissionId: string } }
 ) {
@@ -76,11 +77,13 @@ export async function GET(
       .from('deck-vault-submissions')
       .createSignedUrl(path, 300);
     if (signError || !signed?.signedUrl) {
-      return NextResponse.json({ error: 'Could not prepare the file' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Could not prepare the file' }, { status: 500 }), 80);
     }
     return NextResponse.redirect(signed.signedUrl, 307);
   } catch (err) {
     console.error('deck-vault admin file error:', err);
-    return NextResponse.json({ error: 'File fetch failed' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'File fetch failed' }, { status: 500 }), 85, err);
   }
 }
+
+export const GET = withIncident('/api/admin/deck-vault/file/[submissionId]', 'GET', serveGET);

@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -41,7 +42,7 @@ const SELECT_COLUMNS =
   'reporting_to, scope_line, work_notes, engagement_type, sig1_name, sig1_title, ' +
   'sig2_name, sig2_title, issued_at, revoked_at, revoked_reason, created_at, updated_at';
 
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const guard = await requireAdmin();
   if ('error' in guard) return guard.error;
 
@@ -61,11 +62,11 @@ export async function GET(req: Request) {
   }
 
   const { data, error } = await query;
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return atFailure(NextResponse.json({ error: error.message }, { status: 500 }), 65, error);
   return NextResponse.json({ certificates: data ?? [] });
 }
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const guard = await requireAdmin();
   if ('error' in guard) return guard.error;
 
@@ -89,9 +90,9 @@ export async function POST(req: Request) {
   // existing certificate's identity, so the field is never read from the body.
   const { data: idData, error: idError } = await svc.rpc('generate_certificate_id', {});
   if (idError || !idData) {
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: idError?.message || 'cert_id_generation_failed' }, { status: 500 },
-    );
+    ), 93);
   }
 
   const row = {
@@ -119,7 +120,10 @@ export async function POST(req: Request) {
 
   const { data, error } = await svc
     .from('certificates').insert(row).select(SELECT_COLUMNS).single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return atFailure(NextResponse.json({ error: error.message }, { status: 500 }), 123, error);
 
   return NextResponse.json({ certificate: data }, { status: 201 });
 }
+
+export const GET = withIncident('/api/admin/certificates', 'GET', serveGET);
+export const POST = withIncident('/api/admin/certificates', 'POST', servePOST);

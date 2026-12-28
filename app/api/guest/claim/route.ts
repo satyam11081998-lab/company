@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient as createSupabaseJsClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
@@ -39,7 +40,7 @@ export const dynamic = 'force-dynamic';
  * Idempotent in practice: a second call finds nothing left under the guest id
  * and reports zeroes.
  */
-export async function POST(req: NextRequest) {
+async function servePOST(req: NextRequest) {
   // ── 1 · The target: whoever is signed in on this request ──────────
   const supabase = createClient();
   const { data: { user: target } } = await supabase.auth.getUser();
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
-    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 70);
   }
 
   // Verified against Supabase, not decoded locally — an expired or tampered
@@ -126,3 +127,5 @@ export async function POST(req: NextRequest) {
     },
   });
 }
+
+export const POST = withIncident('/api/guest/claim', 'POST', servePOST);

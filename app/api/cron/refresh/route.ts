@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 
@@ -72,7 +73,7 @@ async function kick(api: string, secret: string, path: string, retries = 1) {
   }
 }
 
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const secret = (process.env.CRON_SECRET || '').trim();
   const auth = req.headers.get('authorization') || '';
   const headerSecret = (req.headers.get('x-cron-secret') || '').trim();
@@ -83,7 +84,7 @@ export async function GET(req: Request) {
 
   const api = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '');
   if (!api) {
-    return NextResponse.json({ error: 'NEXT_PUBLIC_API_URL not set' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'NEXT_PUBLIC_API_URL not set' }, { status: 500 }), 87);
   }
 
   const warm = await warmBackend(api);
@@ -112,3 +113,5 @@ export async function GET(req: Request) {
   // backend's idempotency + the GitHub Actions long-timeout runner.
   return NextResponse.json({ ok: true, ranAt: new Date().toISOString(), warm, results });
 }
+
+export const GET = withIncident('/api/cron/refresh', 'GET', serveGET);

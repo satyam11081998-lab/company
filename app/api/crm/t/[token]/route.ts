@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { track } from '@/lib/crm/server/outbox';
 
@@ -11,7 +12,7 @@ const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mece.in').replace
  * the n-th link STORED on that outbox row (never a URL from the request, so
  * this is not an open redirect). Bad or forged tokens: pixel / home page.
  */
-export async function GET(req: Request, { params }: { params: { token: string } }) {
+async function serveGET(req: Request, { params }: { params: { token: string } }) {
   let res: Awaited<ReturnType<typeof track>> = { kind: 'bad' };
   try {
     res = await track(params.token, req.headers.get('user-agent') ?? '');
@@ -25,3 +26,5 @@ export async function GET(req: Request, { params }: { params: { token: string } 
     headers: { 'content-type': 'image/gif', 'cache-control': 'no-store, max-age=0', 'x-robots-tag': 'noindex' },
   });
 }
+
+export const GET = withIncident('/api/crm/t/[token]', 'GET', serveGET);

@@ -1,10 +1,11 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { answerSurvey } from '@/lib/crm/server/surveys';
 
 export const dynamic = 'force-dynamic';
 
 /** Public survey answer (JSON). One answer per token; validated server-side. */
-export async function POST(req: Request, { params }: { params: { token: string } }) {
+async function servePOST(req: Request, { params }: { params: { token: string } }) {
   if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     return NextResponse.json({ ok: false, message: 'Unsupported request.' }, { status: 415 });
   }
@@ -21,6 +22,8 @@ export async function POST(req: Request, { params }: { params: { token: string }
     return NextResponse.json(r, { status: r.ok ? 200 : 400, headers: { 'cache-control': 'no-store' } });
   } catch (e) {
     console.error('[crm] survey answer failed', e);
-    return NextResponse.json({ ok: false, message: 'Something went wrong. Please try again.' }, { status: 500 });
+    return atFailure(NextResponse.json({ ok: false, message: 'Something went wrong. Please try again.' }, { status: 500 }), 25, e);
   }
 }
+
+export const POST = withIncident('/api/crm/survey/[token]', 'POST', servePOST);

@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { createServiceClient } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
 import { hasDeckAccess } from '@/lib/deck-access';
@@ -41,7 +42,7 @@ async function callerHasDeckAccess(skeletonId: string): Promise<boolean> {
  *   n <= effective_free_pages -> 200 (image/webp or image/jpeg), Cache-Control: public, immutable
  *   n >  effective_free_pages -> 403 Forbidden unless the caller owns the deck
  */
-export async function GET(
+async function serveGET(
   req: Request,
   { params }: { params: { slug: string; n: string } }
 ) {
@@ -152,6 +153,8 @@ export async function GET(
     });
   } catch (err: any) {
     console.error('Deck page image error:', err);
-    return new Response(null, { status: 500 });
+    return atFailure(new Response(null, { status: 500 }), 156, err);
   }
 }
+
+export const GET = withIncident('/api/decks/[slug]/page/[n]', 'GET', serveGET);

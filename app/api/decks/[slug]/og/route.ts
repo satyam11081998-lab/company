@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 ﻿import { createServiceClient } from '@/lib/supabase/service';
 
 export const runtime = 'nodejs';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
  * Guaranteed compatibility across all social platforms (LinkedIn, Twitter/X,
  * WhatsApp, Slack) and AI answer engines that reject WebP for OG previews.
  */
-export async function GET(
+async function serveGET(
   _req: Request,
   { params }: { params: { slug: string } }
 ) {
@@ -71,6 +72,8 @@ export async function GET(
     });
   } catch (err: any) {
     console.error('Deck OG image error:', err);
-    return new Response(null, { status: 500 });
+    return atFailure(new Response(null, { status: 500 }), 75, err);
   }
 }
+
+export const GET = withIncident('/api/decks/[slug]/og', 'GET', serveGET);

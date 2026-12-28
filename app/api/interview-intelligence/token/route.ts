@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { effectiveTier } from '@/lib/tier-core';
@@ -33,7 +34,7 @@ type TierRow = {
   is_guest?: boolean | null;
 };
 
-export async function GET() {
+async function serveGET() {
   const pem = normalisePem(process.env.II_ASSERTION_PRIVATE_KEY);
   if (!pem) return fail(503, 'not_configured', 'Interview Intelligence is not configured yet.');
 
@@ -67,3 +68,5 @@ export async function GET() {
     return fail(503, 'not_configured', 'Interview Intelligence signing key is invalid.');
   }
 }
+
+export const GET = withIncident('/api/interview-intelligence/token', 'GET', serveGET);

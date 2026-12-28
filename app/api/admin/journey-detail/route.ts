@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -13,7 +14,7 @@ import { createServiceClient } from '@/lib/supabase/service';
  * the user journey timeline — case conversations, GD briefs, results.
  * Uses the service client to bypass RLS (admin verified below).
  */
-export async function GET(req: NextRequest) {
+async function serveGET(req: NextRequest) {
   // ── Auth: verify admin ──────────────────────────────────────────
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -237,3 +238,5 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({ error: 'Invalid type. Use: case, brief, or results' }, { status: 400 });
 }
+
+export const GET = withIncident('/api/admin/journey-detail', 'GET', serveGET);

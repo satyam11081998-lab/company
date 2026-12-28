@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createUploadSession } from '@/lib/google-drive';
@@ -14,7 +15,7 @@ const ALLOWED_MIME = new Set([
  * The admin's browser then PUTs the file bytes straight to the session URL,
  * so large files never pass through our serverless request-body limits.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ uploadUrl });
   } catch (err: any) {
     console.error('Upload session error:', err);
-    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 44, err);
   }
 }
+
+export const POST = withIncident('/api/skeletons/upload-session', 'POST', servePOST);

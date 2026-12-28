@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { timingSafeEqual } from 'crypto';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/crm/server/svc';
@@ -22,7 +23,7 @@ export const maxDuration = 60;
  * Auth: Vercel sends `Authorization: Bearer <CRON_SECRET>`; `x-cron-secret` also works.
  * Fails closed when CRON_SECRET isn't set.
  */
-export async function GET(req: Request) {
+async function serveGET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get('authorization') ?? '';
   const alt = req.headers.get('x-cron-secret') ?? '';
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, tick: await runTick(svc, await loadMetaWith(svc)) });
     } catch (e) {
       if (isMissingTable(e as { code?: string; message?: string })) return NextResponse.json({ ok: true, skipped: 'crm tables not migrated' });
-      return NextResponse.json({ ok: false, error: (e as Error).message?.slice(0, 300) }, { status: 500 });
+      return atFailure(NextResponse.json({ ok: false, error: (e as Error).message?.slice(0, 300) }, { status: 500 }), 41, e);
     }
   }
   try {
@@ -58,3 +59,5 @@ export async function GET(req: Request) {
   }
   return NextResponse.json({ ok: !out.syncError && !out.jobsError, ...out });
 }
+
+export const GET = withIncident('/api/cron/crm', 'GET', serveGET);

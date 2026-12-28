@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -44,7 +45,7 @@ function sanitizeContext(raw: unknown): Record<string, unknown> {
   return out;
 }
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
 
@@ -76,6 +77,8 @@ export async function POST(req: Request) {
     context: sanitizeContext(body.context),
   });
 
-  if (error) return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
+  if (error) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 80, error);
   return NextResponse.json({ ok: true }, { status: 201 });
 }
+
+export const POST = withIncident('/api/feedback', 'POST', servePOST);

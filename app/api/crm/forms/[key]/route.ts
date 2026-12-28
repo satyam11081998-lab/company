@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import { loadMetaWith } from '@/lib/crm/server/meta';
@@ -14,7 +15,7 @@ function clientIp(req: Request): string {
 }
 
 /** Public web-form submit. JSON only (a cross-site <form> post can't send JSON without a CORS preflight, which this route never answers). */
-export async function POST(req: Request, { params }: { params: { key: string } }) {
+async function servePOST(req: Request, { params }: { params: { key: string } }) {
   if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
     return NextResponse.json({ ok: false, message: 'Unsupported request.' }, { status: 415 });
   }
@@ -34,6 +35,8 @@ export async function POST(req: Request, { params }: { params: { key: string } }
     return NextResponse.json(out.body, { status: out.status, headers: { 'cache-control': 'no-store' } });
   } catch (e) {
     console.error('[crm] web form submit failed', e);
-    return NextResponse.json({ ok: false, message: 'Something went wrong. Please try again.' }, { status: 500 });
+    return atFailure(NextResponse.json({ ok: false, message: 'Something went wrong. Please try again.' }, { status: 500 }), 38, e);
   }
 }
+
+export const POST = withIncident('/api/crm/forms/[key]', 'POST', servePOST);

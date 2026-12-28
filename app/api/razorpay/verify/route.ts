@@ -1,3 +1,4 @@
+import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
@@ -36,7 +37,7 @@ function testKeysInProduction(): boolean {
   return isProd && keyId.startsWith('rzp_test');
 }
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -57,10 +58,10 @@ export async function POST(req: Request) {
 
     if (testKeysInProduction()) {
       console.error('[verify] BLOCKED: RAZORPAY_KEY_ID is a rzp_test key in a production deploy.');
-      return NextResponse.json(
+      return atFailure(NextResponse.json(
         { error: 'Payments are temporarily unavailable. Please try again later.' },
         { status: 503 },
-      );
+      ), 61);
     }
 
     const body = await req.json();
@@ -146,7 +147,7 @@ export async function POST(req: Request) {
           );
           if (error) {
             console.error('[verify] vault grant failed:', error);
-            return NextResponse.json({ error: 'Database update failed' }, { status: 500 });
+            return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 150, error);
           }
           return NextResponse.json({ success: true, product: 'vault' });
         }
@@ -168,7 +169,7 @@ export async function POST(req: Request) {
         // 23505 = already owned (unique user_id+skeleton_id or payment_id) → idempotent success.
         if (error && (error as { code?: string }).code !== '23505') {
           console.error('[verify] deck grant failed:', error);
-          return NextResponse.json({ error: 'Database update failed' }, { status: 500 });
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 172, error);
         }
         return NextResponse.json({ success: true, product: 'deck' });
       }
@@ -221,7 +222,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ success: true, alreadyProcessed: true });
           }
           console.error('[verify] rt_pack ledger failed:', ledgerErr);
-          return NextResponse.json({ error: 'Database update failed' }, { status: 500 });
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 225, ledgerErr);
         }
         const { data: bal } = await db.from('realtime_credits')
           .select('purchased_remaining, included_remaining, included_period_start')
@@ -235,7 +236,7 @@ export async function POST(req: Request) {
         }, { onConflict: 'user_id' });
         if (creditErr) {
           console.error('[verify] rt_pack credit failed:', creditErr);
-          return NextResponse.json({ error: 'Database update failed' }, { status: 500 });
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 239, creditErr);
         }
         return NextResponse.json({ success: true, product: 'rt_pack', minutes });
       }
@@ -355,7 +356,7 @@ export async function POST(req: Request) {
 
       if (updateError || !updatedRows || updatedRows.length === 0) {
         console.error("Failed to update user tier in DB:", updateError);
-        return NextResponse.json({ error: 'Database update failed' }, { status: 500 });
+        return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 359, updateError);
       }
 
       // Insert payment record for audit trail (use the actual paid amount).
@@ -376,7 +377,7 @@ export async function POST(req: Request) {
 
       if (paymentError) {
         // Non-blocking: tier is already updated, log the payment insert failure
-        console.error("Failed to insert payment record:", paymentError);
+        if (paymentError.code !== '23505') await reportServerIncident('/api/razorpay/verify','POST','partial','Payment ledger write after activation',paymentError,undefined,{order:razorpay_order_id,payment:razorpay_payment_id});
       }
 
       // Burn the coupon and write the commission ledger exactly once. The
@@ -430,7 +431,7 @@ export async function POST(req: Request) {
           await notifyAdmin(`⚠️ MECE: no invoice issued for payment ${razorpay_payment_id} — ${issued.reason}`);
         }
       } catch (e) {
-        console.error('[verify] invoice issue threw:', e);
+        await reportServerIncident('/api/razorpay/verify','POST','partial','Issue invoice',e,undefined,{payment:razorpay_payment_id});
       }
 
       // Branded upgrade receipt (transactional, via Google Workspace SMTP).
@@ -457,7 +458,7 @@ export async function POST(req: Request) {
           );
         }
       } catch (e) {
-        console.error('[verify] upgrade receipt email failed:', e);
+        await reportServerIncident('/api/razorpay/verify','POST','partial','Send receipt',e,undefined,{payment:razorpay_payment_id});
         await notifyAdmin(`⚠️ MECE: upgrade receipt threw for user ${user.id} (${tier}). Check email transport.`);
       }
 
@@ -467,9 +468,11 @@ export async function POST(req: Request) {
     }
   } catch (err: any) {
     console.error("Razorpay Verify Signature Error:", err);
-    return NextResponse.json(
+    return atFailure(NextResponse.json(
       { error: 'Failed to verify payment' },
       { status: 500 }
-    );
+    ), 471, err);
   }
 }
+
+export const POST = withIncident('/api/razorpay/verify', 'POST', servePOST);

@@ -1,3 +1,4 @@
+import { withIncident } from '@/lib/server-incidents';
 /**
  * Data backup (Zoho: Data Administration → Backup). A signed-in CRM user with
  * the `manage_data` setup permission downloads every record they may see in
@@ -23,7 +24,7 @@ function scrub(v: unknown): unknown {
   return v;
 }
 
-export async function GET() {
+async function serveGET() {
   const ctx = await getCrmContext();
   if (!ctx) return new NextResponse('Not found', { status: 404 });
   if (!canSetup(ctx, 'manage_data')) return new NextResponse('Forbidden', { status: 403 });
@@ -48,3 +49,5 @@ export async function GET() {
   const name = `mece-crm-backup-${new Date().toISOString().slice(0, 10)}.json`;
   return new NextResponse(JSON.stringify(out), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 }
+
+export const GET = withIncident('/api/crm/backup', 'GET', serveGET);

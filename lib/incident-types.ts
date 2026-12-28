@@ -15,3 +15,14 @@ export function areaFor(path: string): Area {
   if (['decks','deck-vault'].includes(part)) return 'decks';
   return 'website';
 }
+
+// Fixed vocabulary only. No page paths, queries, exception messages, draft text or identifiers.
+export const screens = ['dashboard','practice','cases','results','history','profile','upgrade','pricing',
+  'login','signup','onboarding','cv','cv-lab','interview-intelligence','decks','briefs','admin','home','other'] as const;
+export const signals = ['TypeError','ReferenceError','RangeError','SyntaxError','unhandled rejection',
+  'page error','website API','backend','database','interview service','server action'] as const;
+export type BrowserContext = { screen: typeof screens[number]; signal: typeof signals[number]; status?: number };
+export function screenFor(path: string): BrowserContext['screen'] {
+  const segment = path.replace(/^\/(?:us\/)?/,'').split('/')[0] || 'home';
+  return screens.find(v => v === segment) || 'other';
+}

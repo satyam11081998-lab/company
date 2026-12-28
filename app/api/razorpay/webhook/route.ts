@@ -1,3 +1,4 @@
+import { withIncident, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -46,12 +47,13 @@ function testKeysInProduction(): boolean {
   return isProd && keyId.startsWith('rzp_test');
 }
 
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   // Not configured yet → acknowledge (200) so Razorpay doesn't retry forever, do nothing.
   if (!secret || !serviceKey) {
+    await reportServerIncident('/api/razorpay/webhook','POST','partial','webhook not configured');
     return NextResponse.json({ ok: false, reason: 'webhook not configured' }, { status: 200 });
   }
 
@@ -70,6 +72,7 @@ export async function POST(req: Request) {
   // unsigned request is still rejected as 400, not silently 200'd).
   if (testKeysInProduction()) {
     console.error('[webhook] BLOCKED: RAZORPAY_KEY_ID is a rzp_test key in a production deploy.');
+    await reportServerIncident('/api/razorpay/webhook','POST','partial','test-mode key in production');
     return NextResponse.json({ ok: false, reason: 'test-mode key in production' }, { status: 200 });
   }
 
@@ -105,6 +108,7 @@ export async function POST(req: Request) {
         // authorized-but-uncaptured payment.
         if (!order.id || payment.status !== 'captured' || payment.order_id !== order.id ||
             Number(payment.amount) !== Number(order.amount) || orderCurrency(payment) !== orderCurrency(order)) {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','capture mismatch',undefined,undefined,{order:order.id,payment:paymentId});
           return NextResponse.json({ ok: false, reason: 'capture mismatch' }, { status: 200 });
         }
 
@@ -137,6 +141,7 @@ export async function POST(req: Request) {
         // Order currency as Razorpay recorded it (server truth). Mirrors /verify.
         const currency = orderCurrency(order);
         if (!currency) {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','unsupported currency',undefined,undefined,{order:order.id,payment:paymentId});
           return NextResponse.json({ ok: false, reason: 'unsupported currency' }, { status: 200 });
         }
 
@@ -148,16 +153,19 @@ export async function POST(req: Request) {
         const listPaise = listMinor(tier, period, currency);
         let expectedPaise = listPaise;
         if (couponCode && currency !== 'INR') {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','coupon on non-INR order',undefined,undefined,{order:order.id,payment:paymentId});
           return NextResponse.json({ ok: false, reason: 'coupon on non-INR order' }, { status: 200 });
         }
         if (couponCode) {
           couponRow = await loadCoupon(supabase, couponCode);
           if (!couponHonouredAtPayment(couponRow, uid, paymentId)) {
+            await reportServerIncident('/api/razorpay/webhook','POST','partial','coupon mismatch',undefined,undefined,{order:order.id,payment:paymentId});
             return NextResponse.json({ ok: false, reason: 'coupon mismatch' }, { status: 200 });
           }
           expectedPaise = discountedPaise(tier, period, couponRow!.discount_pct);
         }
         if (Number(order.amount) !== expectedPaise) {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','amount mismatch',undefined,undefined,{order:order.id,payment:paymentId});
           return NextResponse.json({ ok: false, reason: 'amount mismatch' }, { status: 200 });
         }
 
@@ -180,12 +188,16 @@ export async function POST(req: Request) {
 
         const now = new Date();
         const expiresAt = new Date(now.getTime() + periodDays(period) * 24 * 60 * 60 * 1000);
-        await supabase.from('users').update({
+        const { error: activateError } = await supabase.from('users').update({
           subscription_tier: tier,
           subscription_started_at: now.toISOString(),
           subscription_expires_at: expiresAt.toISOString(),
         }).eq('id', uid);
-        await supabase.from('payments').insert({
+        if (activateError) {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','Captured payment but plan activation failed',activateError,undefined,{order:order.id,payment:paymentId});
+          return NextResponse.json({ ok: false }, { status: 200 });
+        }
+        const { error: ledgerError } = await supabase.from('payments').insert({
           user_id: uid,
           razorpay_order_id: order.id,
           razorpay_payment_id: paymentId,
@@ -196,6 +208,9 @@ export async function POST(req: Request) {
           paid_at: now.toISOString(),
         });
 
+        if (ledgerError && ledgerError.code !== '23505') {
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','Payment ledger write after activation',ledgerError,undefined,{order:order.id,payment:paymentId});
+        }
         // Burn the coupon + book the commission exactly once. Race-safe vs
         // /verify: coupon_redemptions has UNIQUE(razorpay_payment_id), so
         // whichever handler gets there first books the sale and the other
@@ -256,7 +271,7 @@ export async function POST(req: Request) {
             });
           }
         } catch (e) {
-          console.error('[webhook] upgrade receipt email failed:', e);
+          await reportServerIncident('/api/razorpay/webhook','POST','partial','Send receipt',e,undefined,{payment:paymentId});
         }
       }
     } else if (type === 'payment.failed') {
@@ -281,7 +296,7 @@ export async function POST(req: Request) {
           .from('payments').select('id, user_id').eq('razorpay_payment_id', paymentId).maybeSingle();
         if (pay) {
           await supabase.from('payments').update({ status: 'refunded' }).eq('id', (pay as any).id);
-          await supabase.from('users').update({
+          const { error: activateError } = await supabase.from('users').update({
             subscription_tier: 'free',
             subscription_expires_at: null,
           }).eq('id', (pay as any).user_id);
@@ -290,9 +305,11 @@ export async function POST(req: Request) {
     }
   } catch (e) {
     // Acknowledge to avoid infinite Razorpay retries; investigate via logs.
-    console.error('razorpay webhook handler error:', e);
+    await reportServerIncident('/api/razorpay/webhook','POST','partial','Process signed webhook',e);
     return NextResponse.json({ ok: false }, { status: 200 });
   }
 
   return NextResponse.json({ ok: true });
 }
+
+export const POST = withIncident('/api/razorpay/webhook', 'POST', servePOST);

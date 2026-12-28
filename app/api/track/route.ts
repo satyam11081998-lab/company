@@ -1,3 +1,4 @@
+import { withIncident, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 
 // Runs on the EDGE runtime, pinned to bom1 next to Supabase. `force-dynamic`
@@ -86,8 +87,9 @@ async function insertRows(
     });
     // Drain the (empty) body so the connection is released.
     await res.text().catch(() => '');
-  } catch {
-    // Best-effort, like before.
+    if (!res.ok) await reportServerIncident('/api/track','POST','partial','Insert ' + table,{status:res.status});
+  } catch (error) {
+    await reportServerIncident('/api/track','POST','partial','Insert ' + table,error);
   }
 }
 
@@ -104,7 +106,7 @@ async function insertRows(
  *
  * Always returns 200-ish; a tracking failure must never surface to the visitor.
  */
-export async function POST(req: Request): Promise<Response> {
+async function servePOST(req: Request): Promise<Response> {
   try {
     const body = (await req.json().catch(() => null)) as unknown;
     if (!body || typeof body !== 'object') return NextResponse.json({ ok: false });
@@ -167,3 +169,5 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ ok: false });
   }
 }
+
+export const POST = withIncident('/api/track', 'POST', servePOST);

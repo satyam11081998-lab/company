@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
@@ -26,7 +27,7 @@ const lastPublish = new Map<string, number>();
  * what makes revoking a shared sheet actually revoke it. The upload is validated
  * by size, declared type and PDF magic bytes before it is ever stored.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     }
 
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 });
+      return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 }), 43);
     }
 
     const form = await req.formData();
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
       .upload(path, bytes, { contentType: 'application/pdf', upsert: false, cacheControl: '31536000' });
     if (upErr) {
       console.error('[cheat-sheet share] upload failed:', upErr);
-      return NextResponse.json({ error: 'Could not publish the sheet. Try again.' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Could not publish the sheet. Try again.' }, { status: 500 }), 75, upErr);
     }
 
     const { error: rowErr } = await svc.from('shared_cheat_sheets').insert({
@@ -84,14 +85,14 @@ export async function POST(req: Request) {
       // Roll the object back so we never leave an orphan in a public bucket.
       await svc.storage.from(BUCKET).remove([path]);
       console.error('[cheat-sheet share] row insert failed:', rowErr);
-      return NextResponse.json({ error: 'Could not publish the sheet. Try again.' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Could not publish the sheet. Try again.' }, { status: 500 }), 88, rowErr);
     }
 
     lastPublish.set(user.id, now);
     return NextResponse.json({ id, url: `${SITE_URL}/s/${id}` });
   } catch (e) {
     console.error('[cheat-sheet share] error:', e);
-    return NextResponse.json({ error: 'Could not publish the sheet.' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Could not publish the sheet.' }, { status: 500 }), 95, e);
   }
 }
 
@@ -103,13 +104,13 @@ export async function POST(req: Request) {
  * footer. Ownership is checked against the row, so one user can never overwrite
  * another's published sheet.
  */
-export async function PUT(req: Request) {
+async function servePUT(req: Request) {
   try {
     const supabase = createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 });
+      return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 }), 113);
     }
 
     const form = await req.formData();
@@ -145,11 +146,14 @@ export async function PUT(req: Request) {
       });
     if (error) {
       console.error('[cheat-sheet share] replace failed:', error);
-      return NextResponse.json({ error: 'Could not update the sheet.' }, { status: 500 });
+      return atFailure(NextResponse.json({ error: 'Could not update the sheet.' }, { status: 500 }), 149, error);
     }
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error('[cheat-sheet share] PUT error:', e);
-    return NextResponse.json({ error: 'Could not update the sheet.' }, { status: 500 });
+    return atFailure(NextResponse.json({ error: 'Could not update the sheet.' }, { status: 500 }), 154, e);
   }
 }
+
+export const POST = withIncident('/api/cheat-sheet/share', 'POST', servePOST);
+export const PUT = withIncident('/api/cheat-sheet/share', 'PUT', servePUT);

@@ -1,3 +1,4 @@
+import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -33,7 +34,7 @@ const EDITABLE = [
   'engagement_type', 'sig1_name', 'sig1_title', 'sig2_name', 'sig2_title',
 ] as const;
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+async function servePATCH(req: Request, { params }: { params: { id: string } }) {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
@@ -96,8 +97,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const { data, error } = await svc
     .from('certificates').update(patch).eq('id', params.id).select(SELECT_COLUMNS).single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return atFailure(NextResponse.json({ error: error.message }, { status: 500 }), 100, error);
   if (!data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
 
   return NextResponse.json({ certificate: data });
 }
+
+export const PATCH = withIncident('/api/admin/certificates/[id]', 'PATCH', servePATCH);
