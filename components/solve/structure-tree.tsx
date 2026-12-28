@@ -1,11 +1,13 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, Minus, Plus, Share2 } from 'lucide-react';
+import MapPreview from '@/components/solve/map-preview';
 import type { CSSProperties } from 'react';
 import type { StructureNode } from '@/lib/interview-api';
 
 /**
- * The live structure tree — Whiteboard mode only.
+ * The reasoning map, shared by practice, worked examples and saved reviews.
  *
  * The candidate's own decomposition, drawn as they talk. Not a decoration: it is the shared
  * artefact the interviewer can point at ("you have price under cost — is that where it sits?"),
@@ -48,36 +50,19 @@ export interface StructureTreeProps {
   /** The node the candidate has tapped, if any. Shares the active treatment: at most one
    *  of the two is ever set, because tapping a node is choosing what to talk about next. */
   selectedId?: string | null;
-  /** Tapping a node hands it back so the caller can offer what to do with it. Omit this
-   *  and the diagram is inert, which is what the results page wants. */
+  /** Without an action handler, a tap only inspects the branch inside this view. */
   onSelect?: (node: StructureNode) => void;
   className?: string;
+  review?: {draft:boolean; playback?:Playback};
 }
 
 /* Geometry. A fixed pitch keeps siblings on equal columns (§C) and keeps the diagram legible
    whatever the depth — proportional spacing collapses the moment one branch grows. */
 const NODE_W = 168;
-const NODE_H = 52;
+const NODE_H = 68;
 const GAP_X = 20;
-const GAP_Y = 62;
+const GAP_Y = 52;
 const PAD = 14;
-
-/**
- * How small the diagram may be scaled to fit its panel before it starts scrolling instead.
- *
- * A tidy top-down tree gets WIDE: five leaves is already ~950px, and this draws inside a
- * rail the candidate can drag as narrow as they like. Rendered 1:1 in a 430px rail, the
- * SVG overflowed and the panel opened scrolled hard left -- so what you saw was two
- * arbitrary leaf boxes, while the root, the gap branch and the red node marking where the
- * conversation actually is were all off-screen to the right. The diagram looked broken
- * because the only parts of it on screen were the parts that mean least.
- *
- * Scaling to fit alone is not the answer either: 430/950 is 45%, which puts body text at
- * about 6px. So the SVG shrinks to fit only down to this floor, and past it the panel
- * scrolls -- with the view parked on the node that matters (see the effect below) rather
- * than at x=0.
- */
-const MIN_SCALE = 0.7;
 
 interface Laid {
   node: StructureNode;
@@ -88,8 +73,8 @@ interface Laid {
 }
 
 /** Tidy bottom-up layout: a parent centres over its children, leaves pack left to right. */
-function layout(node: StructureNode, depth: number, cursor: { x: number }): Laid {
-  const kids = (node.children ?? []).map((c) => layout(c, depth + 1, cursor));
+function layout(node: StructureNode, depth: number, cursor: { x: number }, folded:Set<string>): Laid {
+  const kids = folded.has(node.id) ? [] : (node.children ?? []).map((c) => layout(c, depth + 1, cursor, folded));
   let x: number;
   if (kids.length === 0) {
     x = cursor.x;
@@ -97,7 +82,7 @@ function layout(node: StructureNode, depth: number, cursor: { x: number }): Laid
   } else {
     x = (kids[0].x + kids[kids.length - 1].x) / 2;
   }
-  return { node, x, y: depth * (NODE_H + GAP_Y), depth, children: kids };
+  return { node, x, y: PAD + depth * (NODE_H + GAP_Y), depth, children: kids };
 }
 
 function flatten(l: Laid, out: Laid[] = []): Laid[] {
@@ -159,6 +144,7 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
       } : undefined}
       className={clickable ? 'cursor-pointer focus:outline-none [&>rect]:focus-visible:stroke-2' : undefined}
     >
+      <title>{[node.label,node.value,node.share,node.formula].filter(Boolean).join(' / ')}</title>
       <rect
         x={x}
         y={y}
@@ -183,7 +169,8 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
             }
             style={{
               display: '-webkit-box',
-              WebkitLineClamp: node.value || node.share ? 1 : 2,
+              WebkitLineClamp: 2,
+              overflowWrap: 'anywhere',
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
             } as CSSProperties}
@@ -198,7 +185,7 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
                stays muted — the absolute is the quantity the arithmetic above uses, the
                share is how it was arrived at. Leading with the percentage reads as though
                the percentage were the value, which is the error this split exists to avoid. */
-            <span className="text-micro tabular-nums text-muted-foreground">
+            <span className="truncate text-micro tabular-nums text-muted-foreground">
               {node.value}
               {node.share && (
                 <span className={node.value ? 'ml-1' : ''}>
@@ -211,7 +198,7 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
             /* What their own numbers come to. The arrow marks it as arithmetic the tool
                did, not a figure they gave -- the distinction has to survive a glance,
                because one is their claim and the other is a consequence of it. */
-            <span className="text-micro tabular-nums text-muted-foreground">
+            <span className="truncate text-micro tabular-nums text-muted-foreground">
               <span aria-hidden>⇒ </span>
               <span className="sr-only">implied: </span>
               {node.implied}
@@ -223,7 +210,8 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
           )}
         </div>
       </foreignObject>
-      {derived && node.formula && (
+      {!l.children.length && !!node.children?.length && <text x={x+NODE_W/2} y={y+NODE_H+17} className="text-micro" fill="hsl(var(--muted-foreground))" textAnchor="middle">+ {node.children.length} below</text>}
+      {l.children.length>0 && derived && node.formula && (
         /* The equation that produces this node, under it, between it and its children --
            so the arrow down the tree reads as "this is how the branches below combine".
            §B micro class, muted: it is a caption on the structure, not a heading in it. */
@@ -251,7 +239,7 @@ function NodeBox({ l, activeId, selectedId, onSelect, isNew }: {
   );
 }
 
-function Edges({ l }: { l: Laid }) {
+function Edges({ l, path }: { l: Laid; path: Set<string> }) {
   return (
     <>
       {l.children.map((c) => {
@@ -268,11 +256,11 @@ function Edges({ l }: { l: Laid }) {
             <path
               d={`M ${x1} ${y1} V ${mid} H ${x2} V ${y2}`}
               fill="none"
-              stroke="hsl(var(--border))"
-              strokeWidth={c.node.kind === 'driver' ? 1.75 : 1}
+              stroke={path.has(c.node.id) ? 'hsl(var(--foreground) / 0.62)' : 'hsl(var(--muted-foreground) / 0.42)'}
+              strokeWidth={path.has(c.node.id) || c.node.kind === 'driver' ? 1.75 : 1}
               strokeDasharray={c.node.kind === 'gap' ? '4 3' : undefined}
             />
-            <Edges l={c} />
+            <Edges l={c} path={path} />
           </g>
         );
       })}
@@ -280,164 +268,237 @@ function Edges({ l }: { l: Laid }) {
   );
 }
 
-function StructureTreeImpl({ root, activeId, selectedId, onSelect, className = '' }: StructureTreeProps) {
-  const laid = useMemo(() => (root ? layout(root, 0, { x: PAD }) : null), [root]);
-  const nodes = useMemo(() => (laid ? flatten(laid) : []), [laid]);
-
-  /* Which boxes are new since the last turn.
-   *
-   * The diagram used to simply redraw, so a branch the candidate had just earned appeared
-   * with no more ceremony than the ones already sitting there. They often missed it, which
-   * wasted the one moment the panel has to prove it is listening. Only the new boxes
-   * animate; animating the whole tree every turn would be the same noise with more motion.
-   *
-   * The FIRST fold is excluded on purpose: resuming a case mid-way would otherwise explode
-   * a finished tree onto the screen one box at a time. */
-  const seen = useRef<Set<string> | null>(null);
-  const fresh = useMemo(() => {
-    const ids = nodes.map((n) => n.node.id);
-    const prev = seen.current;
-    seen.current = new Set(ids);
-    if (!prev) return new Set<string>();              // first paint: nothing is "new"
-    return new Set(ids.filter((id) => !prev.has(id)));
-  }, [nodes]);
-
-  /* How much of the framework is still unopened. A candidate cannot tell from a hint how
-   * deep this case goes -- the hint gives two rungs, the worked answer has four -- so the
-   * tree states it plainly instead of leaving them to guess when to stop. */
-  const mapped = nodes.filter((n) => n.node.id !== '__root' && n.node.kind !== 'gap').length;
-  const open = nodes.filter((n) => n.node.kind === 'gap').length;
-
-  if (!laid) return <EmptyState className={className} />;
-
-  const width = Math.max(...nodes.map((n) => n.x)) + NODE_W + PAD;
-  const height = Math.max(...nodes.map((n) => n.y)) + NODE_H + PAD + 6;
-
-  return (
-    <TreeViewport width={width} height={height} nodes={nodes} mapped={mapped} open={open}
-                  focusId={activeId || selectedId || null} className={className}>
-      <Edges l={laid} />
-      {nodes.map((n) => (
-        <NodeBox key={n.node.id} l={n} activeId={activeId} isNew={fresh.has(n.node.id)}
-                 selectedId={selectedId} onSelect={onSelect} />
-      ))}
-    </TreeViewport>
-  );
+function StructureTreeImpl({root,activeId,selectedId,onSelect,className='',review}:StructureTreeProps) {
+  const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
+  const [full,setFull]=useState(false);
+  const [preview,setPreview]=useState(false);
+  const [chosen,setChosen]=useState<string|null>(null);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const whole=useMemo(()=>root ? flatten(layout(root,0,{x:PAD},new Set())) : [],[root]);
+  const laid=useMemo(()=>root ? layout(root,0,{x:PAD},collapsed) : null,[root,collapsed]);
+  const nodes=useMemo(()=>laid ? flatten(laid) : [],[laid]);
+  const focus=selectedId || activeId || chosen;
+  const visible=nodes.some(n=>n.node.id===focus);
+  const seen=useRef<Set<string>|null>(null);
+  const fresh=useMemo(()=>{
+    const prev=seen.current;
+    return new Set(whole.filter(n=>prev && !prev.has(n.node.id)).map(n=>n.node.id));
+  },[whole]);
+  useEffect(()=>{seen.current=new Set(whole.map(n=>n.node.id));},[whole]);
+  // Choosing a hidden branch (including from the review selector) opens its path.
+  useEffect(()=>{
+    if(!focus)return;
+    const parents=new Map<string,string>();
+    whole.forEach(n=>n.children.forEach(c=>parents.set(c.node.id,n.node.id)));
+    setCollapsed(prev=>{
+      const next=new Set(prev);
+      let id=focus;
+      for(let i=0;i<whole.length && parents.has(id);i++){
+        id=parents.get(id)!;
+        next.delete(id);
+      }
+      return next.size===prev.size?prev:next;
+    });
+  },[focus,whole]);
+  useEffect(()=>{
+    if(!full)return;
+    const el=dialog.current!;
+    const old=document.body.style.overflow;
+    el.showModal();
+    document.body.style.overflow='hidden';
+    return ()=>{document.body.style.overflow=old;el.close();};
+  },[full]);
+  if(!laid)return <EmptyState className={className}/>;
+  const width=Math.max(...nodes.map(n=>n.x))+NODE_W+PAD;
+  const height=Math.max(...nodes.map(n=>n.y))+NODE_H+PAD+22;
+  const folded=whole.some(n=>collapsed.has(n.node.id) && n.children.length);
+  function toggle(id:string){
+    const next=new Set(collapsed);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setCollapsed(next);
+  }
+  function compact(){
+    const next=new Set<string>();
+    if(!folded)whole.forEach(n=>{if(n.depth===1 && n.children.length) next.add(n.node.id);});
+    setCollapsed(next);
+  }
+  const path=new Set<string>();
+  if (focus && visible) {
+    path.add(focus);
+    for(let i=nodes.length-1;i>=0;i--){
+      if(nodes[i].children.some(c=>path.has(c.node.id))) path.add(nodes[i].node.id);
+    }
+  }
+  const pick=onSelect || ((n:StructureNode)=>setChosen(n.id));
+  const panel=(expanded:boolean)=><MapPanel nodes={nodes} all={whole} active={visible?focus:null} width={width} height={height}
+    full={expanded} expand={()=>setFull(!expanded)} className={className} toggle={toggle} folded={folded} compact={compact}
+    onSelect={pick} playback={review?.playback} share={review?()=>setPreview(true):undefined}>
+    <Edges l={laid} path={path}/>
+    {nodes.map(n=><NodeBox key={n.node.id} l={n} activeId={visible?focus:null} isNew={fresh.has(n.node.id)}
+      selectedId={selectedId} onSelect={pick}/>)}
+  </MapPanel>;
+  return <div className="min-w-0">
+    <style>{`
+      @keyframes mece-node-in { from { opacity: 0; transform: translateY(7px) } to { opacity: 1; transform: none } }
+      .mece-tree g[data-new] { animation: mece-node-in 340ms cubic-bezier(.2,.7,.3,1) both }
+      @media (prefers-reduced-motion: reduce) { .mece-tree g[data-new] { animation: none } }
+    `}</style>
+    {panel(false)}
+    <dialog ref={dialog} aria-label="Full screen reasoning map" onCancel={e=>{e.preventDefault();setFull(false);}}
+      className="m-0 h-[100dvh] max-h-none w-screen max-w-none overflow-auto bg-card p-0 text-foreground">
+      {full && panel(true)}
+    </dialog>
+    {preview && review && <MapPreview nodes={whole} draft={review.draft} onDismiss={()=>setPreview(false)}/>}
+  </div>;
 }
 
-/**
- * The scroll box the diagram sits in, and the only part of this component that knows the
- * drawing might not fit.
- *
- * Two jobs, both of which the old plain `overflow-auto` div got wrong by doing nothing:
- *
- *   FIT   the SVG is laid out at its natural size but allowed to scale down to the panel,
- *         to a floor of MIN_SCALE. `width: 100%` with a viewBox does the scaling natively,
- *         `maxWidth` stops it ever blowing up past 1:1 on a wide rail, and `minWidth`
- *         enforces the floor. All three are CSS -- no measuring, no ResizeObserver, and
- *         it re-fits on a rail drag for free.
- *
- *   FOCUS when it still overflows, the useful part is parked in view instead of the left
- *         edge: the node the conversation is on, else the one they tapped, else the root.
- *         Centred where there is room, clamped to the ends so it never scrolls into
- *         padding.
- */
-function TreeViewport({ width, height, nodes, focusId, mapped, open, className = '', children }: {
-  width: number;
-  height: number;
-  nodes: Laid[];
-  focusId: string | null;
-  mapped: number;
-  open: number;
-  className?: string;
-  children: React.ReactNode;
+type Zoom = number | 'fit';
+type Playback = {index:number; total:number; move:(i:number)=>void; change:string};
+
+function MapPanel({nodes, all, width, height, active, expand, full, toggle, compact, folded,
+  onSelect, className, playback, share, children}:{
+  nodes:Laid[]; all:Laid[]; width:number; height:number; active:string|null;
+  expand:()=>void; full:boolean; toggle:(id:string)=>void; compact:()=>void;
+  folded:boolean; onSelect?:(n:StructureNode)=>void; className?:string;
+  playback?:Playback; share?:()=>void; children:React.ReactNode;
 }) {
-  const box = useRef<HTMLDivElement | null>(null);
-  const fadeL = useRef<HTMLDivElement | null>(null);
-  const fadeR = useRef<HTMLDivElement | null>(null);
-
-  /* Show an edge fade on whichever side has more diagram off-screen.
-   *
-   * Written straight to the DOM rather than held in state ON PURPOSE. As state this fires a
-   * React render on every scroll frame, and this component's render re-runs the whole tree
-   * layout -- a measurable cost on a drag, for two divs changing opacity. The refs are the
-   * cheap way and the correct one: nothing else reads this. */
-  const paint = () => {
-    const el = box.current;
-    if (!el) return;
-    const over = el.scrollWidth - el.clientWidth;
-    if (fadeL.current) fadeL.current.style.opacity = el.scrollLeft > 2 ? '1' : '0';
-    if (fadeR.current) fadeR.current.style.opacity = over - el.scrollLeft > 2 ? '1' : '0';
-  };
-
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const over = el.scrollWidth - el.clientWidth;
-    if (over <= 1) { paint(); return; }          // it fits; nothing to park
-    const target = (focusId && nodes.find((n) => n.node.id === focusId)) || nodes[0];
-    if (!target) return;
-    // SVG units -> rendered px. scrollWidth is the drawn width, `width` the viewBox width.
-    const scale = el.scrollWidth / width;
-    const centre = (target.x + NODE_W / 2) * scale - el.clientWidth / 2;
-    el.scrollLeft = Math.max(0, Math.min(over, centre));
-    paint();
-    // `width`/`height` are in the deps because a redrawn tree of a different size has to be
-    // re-parked even when the focused node id has not changed.
-  }, [focusId, nodes, width, height]);
-
-  return (
-    /* `relative` so the fades can sit over the scroll box, and the fades are OUTSIDE the
-       scrolling element so they stay pinned to its edges instead of scrolling away. */
-    <div>
-      <style>{`
-        @keyframes mece-node-in { from { opacity: 0; transform: translateY(7px) }
-                                  to   { opacity: 1; transform: none } }
-        .mece-tree g[data-new] { animation: mece-node-in 340ms cubic-bezier(.2,.7,.3,1) both }
-        @media (prefers-reduced-motion: reduce) { .mece-tree g[data-new] { animation: none } }
-      `}</style>
-
-      {/* How far in they are. Two numbers, because "mapped" alone reads as a score and
-          "open" alone reads as a rebuke; together they read as a map. */}
-      {(mapped > 0 || open > 0) && (
-        <p className="mb-2 text-micro text-muted-foreground tabular-nums">
-          <span className="text-foreground">{mapped}</span> branch{mapped === 1 ? '' : 'es'} mapped
-          {open > 0 && <> · <span className="text-foreground">{open}</span> still open</>}
-        </p>
-      )}
-
-      {/* `relative` wraps ONLY the scroll box. It used to wrap the counter line above it
-          too, so the left edge-fade — which is inset-y-0 — painted over that text and ate
-          its first character. */}
-      <div className="relative">
-      <div ref={box} onScroll={paint} className={`overflow-auto ${className}`}>
-        <svg
-          className="mece-tree"
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label="Your structure so far"
-          style={{
-            width: '100%',
-            maxWidth: width,
-            minWidth: Math.round(width * MIN_SCALE),
-            height: 'auto',
-          }}
-        >
-          {children}
-        </svg>
+  const box=useRef<HTMLDivElement>(null);
+  const [zoom,setZoom]=useState<Zoom>(1);
+  const [size,setSize]=useState({w:0,h:0});
+  const drag=useRef<{x:number;y:number;left:number;top:number}|null>(null);
+  const anchor=useRef<{x:number;y:number}|null>(null);
+  const target=nodes.find(n=>n.node.id===active) || nodes[0];
+  const modeFit=zoom==='fit';
+  const scale=modeFit ? (size.w && size.h ? Math.min(1,(size.w-4)/width,(size.h-4)/height) : 1) : zoom;
+  const parents=new Map<string,Laid>();
+  nodes.forEach(n=>n.children.forEach(c=>parents.set(c.node.id,n)));
+  const trail:Laid[]=[target];
+  while(parents.has(trail[0].node.id) && trail.length<nodes.length) trail.unshift(parents.get(trail[0].node.id)!);
+  const current=target.node;
+  const hidden=all.length-nodes.length;
+  const open=all.filter(l=>l.node.kind==='gap').length;
+  const count=all.filter(l=>l.node.id!=='__root').length;
+  const position=useRef<SVGRectElement>(null);
+  function track() {
+    const el=box.current, rect=position.current;
+    if(!el || !rect) return;
+    rect.setAttribute('x',String(el.scrollLeft/scale));
+    rect.setAttribute('y',String(el.scrollTop/scale));
+    rect.setAttribute('width',String(Math.min(width,el.clientWidth/scale)));
+    rect.setAttribute('height',String(Math.min(height,el.clientHeight/scale)));
+  }
+  useEffect(()=>{
+    const el=box.current!;
+    const update=()=>setSize({w:el.clientWidth,h:el.clientHeight});
+    update();
+    const observer=new ResizeObserver(update);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[]);
+  useEffect(()=>{
+    const el=box.current!;
+    const point=anchor.current || {x:target.x+NODE_W/2,y:target.y+NODE_H/2};
+    el.scrollLeft=point.x*scale-el.clientWidth/2;
+    el.scrollTop=point.y*scale-el.clientHeight/2;
+    anchor.current=null;
+    track();
+  },[scale,target.node.id,target.x,target.y,size.w,size.h,width,height,zoom]);
+  function step(factor:number){
+    const el=box.current!;
+    const next=Math.max(0.2,Math.min(3,scale*factor));
+    if(next===scale)return;
+    if(!modeFit && (el.scrollWidth>el.clientWidth || el.scrollHeight>el.clientHeight)) anchor.current={
+      x:el.scrollWidth>el.clientWidth?(el.scrollLeft+el.clientWidth/2)/scale:target.x+NODE_W/2,
+      y:el.scrollHeight>el.clientHeight?(el.scrollTop+el.clientHeight/2)/scale:target.y+NODE_H/2
+    };
+    setZoom(next);
+  }
+  const btn='inline-flex min-h-11 min-w-10 shrink-0 items-center justify-center rounded-lg px-2 text-small font-semibold hover:bg-muted focus-visible:ring-2 focus-visible:ring-foreground disabled:text-muted-foreground';
+  const overview=full && (width*scale>size.w*1.5 || height*scale>size.h*1.5);
+  const thumb=Math.min((size.w<500?88:154)/width,36/height);
+  return <div className={full?'flex h-full min-h-0 flex-col gap-2 p-3 sm:p-5':'min-w-0'}>
+    {full && <div className="flex flex-wrap items-center justify-between gap-x-3">
+      <h2 className="text-body font-semibold">Reasoning map</h2>
+      <button type="button" className={btn} onClick={expand}>Close full screen</button>
+    </div>}
+    <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-border pb-1">
+      <div className="flex items-center">
+        <button type="button" className={btn} aria-label="Zoom out" disabled={scale<=0.2} onClick={()=>step(0.8)}><Minus size={16}/></button>
+        <button type="button" className={btn+' tabular-nums'} aria-label="Reset zoom to 100%" title="Reset zoom" onClick={()=>setZoom(1)}>{Math.max(1,Math.round(100*scale))}%</button>
+        <button type="button" className={btn} aria-label="Zoom in" disabled={scale>=3} onClick={()=>step(1.25)}><Plus size={16}/></button>
+        <button type="button" className={btn} title="Fit visible branches" aria-pressed={modeFit} onClick={()=>setZoom('fit')}>Fit</button>
       </div>
-      {/* §C: a tint of the surface the panel already sits on, not a new colour. aria-hidden
-          and pointer-events-none -- it is a hint that the diagram continues, and it must
-          never eat a tap meant for the node underneath it. */}
-      <div ref={fadeL} aria-hidden style={{ opacity: 0 }}
-           className="pointer-events-none absolute inset-y-0 left-0 w-8 transition-opacity
-                      bg-gradient-to-r from-card to-transparent" />
-      <div ref={fadeR} aria-hidden style={{ opacity: 0 }}
-           className="pointer-events-none absolute inset-y-0 right-0 w-8 transition-opacity
-                      bg-gradient-to-l from-card to-transparent" />
+      <div className="flex flex-wrap items-center">
+        {all.some(n=>n.depth>1) && <button type="button" className={btn} onClick={compact}>{folded?'Expand all':'Collapse all'}</button>}
+        {!full && <button type="button" className={btn} aria-label="Open full screen" title="Full screen" onClick={expand}><Maximize2 size={17}/></button>}
+        {share && <button type="button" className={btn+' gap-1'} onClick={share}><Share2 size={15}/>Share map</button>}
       </div>
     </div>
-  );
+    {playback && <div className="flex flex-wrap items-center gap-x-2 text-small">
+      <button type="button" className={btn} disabled={!playback.index} onClick={()=>playback.move(playback.index-1)}>Previous</button>
+      <input className="h-10 min-w-12 flex-1 accent-foreground" type="range" aria-label="Replay map changes" min={1} max={playback.total} value={playback.index+1}
+        onChange={e=>playback.move(Number(e.target.value)-1)}/>
+      <button type="button" className={btn} disabled={playback.index+1===playback.total} onClick={()=>playback.move(playback.index+1)}>Next</button>
+      <span className="w-full min-w-0 truncate pb-1 text-micro text-muted-foreground" aria-live="polite">{playback.index+1} / {playback.total} &middot; {playback.change}</span>
+    </div>}
+    <div className={full?'relative min-h-24 flex-1':'relative'}>
+      <div ref={box} onScroll={track} role="region" aria-label="Reasoning map canvas" tabIndex={0}
+        className={'overflow-auto overscroll-contain bg-background select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground '+(full?'h-full':(className||''))}
+        style={{height:full?'100%':Math.min(360,Math.max(142,height+16)),cursor:'grab'}}
+        onPointerDown={e=>{
+          if(e.pointerType!=='mouse' || e.button!==0 || (e.target as Element).closest('[role="button"]'))return;
+          const el=e.currentTarget;
+          drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop};
+          el.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={e=>{
+          const d=drag.current;
+          if(!d)return;
+          e.currentTarget.scrollLeft=d.left+d.x-e.clientX;
+          e.currentTarget.scrollTop=d.top+d.y-e.clientY;
+        }}
+        onLostPointerCapture={()=>{drag.current=null}}>
+        <div className="grid min-h-full min-w-full place-items-center" style={{width:width*scale,height:height*scale}}>
+          <svg className="mece-tree block max-w-none" viewBox={'0 0 '+width+' '+height} role={onSelect?'group':'img'}
+            aria-label="Your structure so far" width={width*scale} height={height*scale}
+            style={{width:width*scale,height:height*scale,maxWidth:'none'}}>
+            {children}
+          </svg>
+        </div>
+      </div>
+    </div>
+    <div className={'border-t border-border pt-2 text-small '+(full?'max-h-[26dvh] overflow-auto':'')}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <p className="text-micro text-muted-foreground tabular-nums">{count-open} mapped{open>0?' / '+open+' open':''}{hidden>0?' / '+hidden+' hidden':''}</p>
+        {overview && <button type="button" aria-label="Map overview. Click to jump or press Enter to centre the selected branch."
+        className="flex min-h-11 items-center rounded-lg border border-border bg-card p-1"
+        onClick={e=>{
+          const el=box.current!, b=e.currentTarget.querySelector('svg')!.getBoundingClientRect();
+          const x=e.detail?(e.clientX-b.left)/b.width*width:target.x+NODE_W/2;
+          const y=e.detail?(e.clientY-b.top)/b.height*height:target.y+NODE_H/2;
+          el.scrollTo(x*scale-el.clientWidth/2,y*scale-el.clientHeight/2);
+        }}>
+        <svg viewBox={'0 0 '+width+' '+height} width={width*thumb} height={height*thumb} aria-hidden>
+          {nodes.map(n=><rect key={n.node.id} x={n.x} y={n.y} width={NODE_W} height={NODE_H} fill={target===n?'hsl(var(--primary))':'hsl(var(--muted-foreground))'}/>)}
+          <rect ref={position} fill="hsl(var(--foreground) / 0.07)" stroke="hsl(var(--foreground))" vectorEffect="non-scaling-stroke"/>
+        </svg>
+      </button>}
+        {target.depth>0 && !!current.children?.length && <button type="button" onClick={()=>toggle(current.id)} className={btn}>
+          {target.children.length?'Collapse branch':'Expand branch'}</button>}
+      </div>
+      {active && current.id!=='__root' && <div className="break-words pb-1">
+        <div className="flex flex-wrap items-baseline gap-x-1">
+          {trail.filter(n=>n.node.id!=='__root').map(n=>n===target?
+            <strong className="min-w-0" key={current.id}>{current.label}</strong>:
+            <button type="button" key={n.node.id} className="min-h-9 min-w-0 text-left text-muted-foreground hover:underline" onClick={()=>onSelect?.(n.node)}>{n.node.label} &rsaquo;</button>)}
+        </div>
+        {(current.formula || current.value || current.implied || current.share) && <p className="tabular-nums">
+          {current.formula}{current.formula && (current.value || current.implied)?' = ':''}
+          {current.value || (current.implied?'Implied '+current.implied:'')}{current.share?' ('+current.share+')':''}
+        </p>}
+      </div>}
+    </div>
+  </div>;
 }
 
 /**

@@ -108,7 +108,12 @@ export function buildTree(frame: Frame, draft: Draft) {
     const node: StructureNode = {id:b.id, label:edit?.label || b.label, value:edit?.value ?? b.value, children, kind:'stated'};
     const op = edit?.op;
     let value = quantity(node.value || '');
-    if (op && ['+', '-', '*', '/'].includes(op)) {
+    if (op==='+' || op==='-' || op==='*' || op==='/') {
+      if (children.length>=2) {
+        node.role='derived';
+        node.op=op;
+        node.formula=children.map(c=>c.value || c.label).join(' '+({'*':'\u00d7','/':'\u00f7','+':'+','-':'\u2212'}[op])+' ');
+      }
       const inputs = children.map(c => values.get(c.id) ?? null);
       const ok = inputs.length >= 2 && (inputs.length === 2 || ['+', '*'].includes(op)) &&
         inputs.every(v => v !== null) && !(op === '/' && inputs[1] === 0);

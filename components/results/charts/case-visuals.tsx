@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import StructureTree, { type StructureNode } from '@/components/solve/structure-tree';
 import { ChartTooltip, compactNum, wrapLabel, type TipState } from './primitives';
 import type {
   CaseVisual, QuadrantVisual, WaterfallVisual, BarVisual, LineVisual, FunnelVisual, TreeVisual, TreeNode,
@@ -293,16 +294,25 @@ function TreeBranch({ node, depth = 0 }: { node: TreeNode; depth?: number }) {
   );
 }
 
+function toStructure(n:TreeNode,id='driver'):StructureNode {
+  return {id,label:n.label,value:n.value,children:n.children?.map((child,i)=>toStructure(child,id+'-'+i))};
+}
+
 function DriverTree({ v }: { v: TreeVisual }) {
+  const [outline,setOutline]=useState(false);
+  const root=useMemo(()=>toStructure(v.root),[v.root]);
   return (
     <figure className="relative m-0 rounded-xl border border-border bg-card p-5">
       <figcaption className="mb-3">
         <h4 className="text-body font-semibold text-foreground">{v.title}</h4>
         {v.caption && <p className="mt-0.5 text-small leading-relaxed text-muted-foreground">{v.caption}</p>}
       </figcaption>
-      {/* A tree is structure, not magnitude — boxes and rules read better than
-          any plotted encoding, and they stay legible on a phone. */}
-      <ul className="space-y-2"><TreeBranch node={v.root} /></ul>
+      <button type="button" className="mb-1 min-h-10 text-small font-semibold hover:underline" onClick={()=>setOutline(!outline)}>
+        {outline?'Show diagram':'Show outline'}
+      </button>
+      {outline ? <ul className="space-y-2"><TreeBranch node={v.root} /></ul> :
+        <StructureTree root={root}/>}
+      {v.unit && <p className="mt-2 text-micro text-muted-foreground">Figures in {v.unit}.</p>}
     </figure>
   );
 }

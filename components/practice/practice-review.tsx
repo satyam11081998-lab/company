@@ -28,6 +28,9 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
   const [busy,setBusy] = useState(false);
   const frame = r.frames[index];
   const {root,lookup} = useMemo(() => buildTree(frame || {nodes:[],base:true}, editing ? draft : {}), [frame,editing,draft]);
+  const previous = new Set((r.frames[index-1]?.nodes || []).map(n=>n.id));
+  const changes = frame?.nodes.filter(n=>frame.message && n.source===frame.message)
+    .map(n=>(previous.has(n.id)?'Updated ':'Added ')+n.label).join(' / ');
   const node = frame?.nodes.find(n => n.id === selected)
     || frame?.nodes.find(n => frame.message && n.source === frame.message)
     || frame?.nodes[0];
@@ -123,10 +126,7 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
             {editing ? 'Private working copy' : last === 0 && frame.base ? 'Final map only' :
               (frame.base ? 'Saved map' : 'Map change') + ' ' + (index+1) + ' of ' + (last+1)}
           </span>
-          {last > 0 && !editing && <div className="flex gap-4">
-            <button type="button" className={action} disabled={!index} onClick={() => move(index-1)}>Previous</button>
-            <button type="button" className={action} disabled={index === last} onClick={() => move(index+1)}>Next</button>
-          </div>}
+
         </div>
       </>}
       {!frame && student.length > 1 && <label className="mt-4 block text-small font-medium">Review a turn
@@ -137,7 +137,11 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
       <div className={frame ? 'mt-4 grid min-w-0 items-start gap-5 md:grid-cols-2' : 'mt-4'}>
         <div className="min-w-0 space-y-4">
           {frame && <>
-            <StructureTree className="max-h-80" root={root} selectedId={node.id} onSelect={n => setSelected(n.id)} />
+            <StructureTree className="max-h-80" root={root}
+              review={{draft:editing,playback:last>0 && !editing ? {
+                index,total:last+1,move,change:frame.base?'Saved map':
+                  (changes || 'Map updated')
+              }:undefined}} selectedId={node.id} onSelect={n => setSelected(n.id)} />
             <label className="mt-3 block text-small font-medium">Choose a branch
               <select className={input} value={node.id} onChange={e => setSelected(e.target.value)}>
                 {frame.nodes.map(n => <option key={n.id} value={n.id}>{lookup.get(n.id)?.label} {lookup.get(n.id)?.value}</option>)}

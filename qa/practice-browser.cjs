@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const css = process.env.PRACTICE_CSS;
 const output = process.env.PRACTICE_SCREEN_DIR;
 const bundle = {};
-for (const name of ['components/results/results-deck','components/results/charts/primitives','lib/practice/review','lib/practice/mode','lib/practice/follow-up','components/practice/follow-up','components/practice/coach-focus','components/practice/skill-retry','components/solve/structure-tree','components/practice/practice-review','components/resume/bullet-lab']) {
+for (const name of ['components/results/charts/case-visuals','components/results/results-deck','components/results/charts/primitives','lib/practice/review','lib/practice/mode','lib/practice/follow-up','components/practice/follow-up','components/practice/coach-focus','components/practice/skill-retry','components/solve/map-preview','components/solve/structure-tree','components/practice/practice-review','components/resume/bullet-lab']) {
   bundle['@/'+name] = ts.transpileModule(fs.readFileSync(name+(name.startsWith('lib/')?'.ts':'.tsx'),'utf8'), {
     compilerOptions:{jsx:ts.JsxEmit.React,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}
   }).outputText;
@@ -23,6 +23,8 @@ async function check(browser, width) {
   if(process.env.PRACTICE_FONT) await page.addStyleTag({content:"@font-face{font-family:Inter;src:url(data:font/woff2;base64,"+fs.readFileSync(process.env.PRACTICE_FONT).toString('base64')+")}body{font-family:Inter,sans-serif}"});
   await page.addScriptTag({path:'node_modules/react/umd/react.production.min.js'});
   await page.addScriptTag({path:'node_modules/react-dom/umd/react-dom.production.min.js'});
+  await page.evaluate(()=>{window.react=window.React});
+  await page.addScriptTag({path:'node_modules/lucide-react/dist/umd/lucide-react.min.js'});
   await page.evaluate(src=>{
     Object.defineProperty(navigator, 'clipboard', {value:{writeText:async text=>{window.copied=text}}});
     const createClient = ()=>({auth:{getSession:async()=>({data:{}})},from:table=>{
@@ -66,11 +68,12 @@ async function check(browser, width) {
     }});
     const Button=({variant,...props})=>React.createElement('button',{...props,className:'rounded-lg px-4 py-2 text-small font-medium '+(variant?'border border-border':'bg-primary text-primary-foreground')});
     const mocks={'react':React,'@/lib/supabase/client':{createClient},'@/components/ui/button':{Button},
-      'lucide-react': new Proxy({},{get:()=>props=>React.createElement('svg',{...props,'aria-hidden':true})}), 'next/link':'a','@/components/dictation-button':()=>null,
+      'lucide-react': window.LucideReact, 'next/link':'a','@/components/dictation-button':()=>null,
       '@/lib/api':{generatePoints:async()=>({options:[{text:'Coordinated 5 speakers and 30 volunteers',rationale:'I added 30 as an example. Replace this number.',without_examples:'Coordinated 5 speakers and volunteers'}]})}};
-    mocks['./charts/case-visuals']=()=>null;
+
     function load(name) {
-      if(name==='./charts/primitives')name='@/components/results/charts/primitives';
+      if(name==='./charts/case-visuals')name='@/components/results/charts/case-visuals';
+      if(name==='./primitives'||name==='./charts/primitives')name='@/components/results/charts/primitives';
       if(name==='./mode')name='@/lib/practice/mode';
       if(name==='./skill-retry')name='@/components/practice/skill-retry';
       if(mocks[name])return mocks[name];
@@ -87,6 +90,16 @@ async function check(browser, width) {
     const r={frames,turns,draft:{},revision:'',attemptId:'sample',userId:'demo',canSave:true};
     window.confirm = ()=>true;
     const root=ReactDOM.createRoot(document.getElementById('app'));
+    window.driver=()=>root.render(React.createElement(load('@/components/results/charts/case-visuals').default,
+      {visuals:[{kind:'tree',title:'Worked answer',root:{label:'Demand',children:[{label:'Users'},{label:'Trips per user'}]}}]}));
+    window.live=()=>root.render(React.createElement(load('@/components/solve/structure-tree').default,{
+      root:{id:'__root',label:'Estimate demand',children:Array.from({length:9},(_,i)=>({
+        id:'b'+i,label:'Region '+i,children:[{id:'c'+i,label:'Demand per vehicle per day',value:'60 trips/day'}]
+      }))},activeId:'c8',onSelect:n=>window.picked=n.id
+    }));
+    const fill=CanvasRenderingContext2D.prototype.fillText;
+    window.drawn=[];
+    CanvasRenderingContext2D.prototype.fillText=function(t,...rest){window.drawn.push(t);return fill.call(this,t,...rest)};
     window.historyLog=[];
     window.coachLookup=[];
     window.drafted=[];
@@ -129,6 +142,97 @@ async function check(browser, width) {
   },bundle);
   const button = name=>page.getByRole('button',{name,exact:true});
   const text=async()=>page.locator('body').innerText();
+  const capture=async name=>{await page.waitForTimeout(420);if(output)await page.screenshot({path:path.join(output,name+'-'+width+'.png')})};
+  await page.evaluate(()=>window.driver());
+  await button('Show outline').click();
+  assert.match(await text(),/Trips per user/);
+  await button('Show diagram').click();
+  await button('Open full screen').click();
+  assert.equal(await button('Share map').count(),0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog',{name:'Full screen reasoning map'}).waitFor({state:'hidden'});
+  await page.evaluate(()=>window.live());
+  await button('Region 8').waitFor();
+  const canvas=()=>page.getByRole('region',{name:'Reasoning map canvas'}).last();
+  const treeWidth=()=>canvas().locator('.mece-tree').evaluate(el=>el.getBoundingClientRect().width);
+  await canvas().waitFor();
+  const initial=await treeWidth();
+  assert.ok(initial>1500);
+  assert.equal(await button('Share map').count(),0);
+  await button('Zoom in').click();
+  assert.ok((await treeWidth())>initial);
+  await button('Zoom out').click();
+  assert.equal(await treeWidth(),initial);
+  await button('Fit').click();
+  await page.waitForFunction(()=>{const el=document.querySelector('[aria-label="Reasoning map canvas"]');return el.scrollWidth<=el.clientWidth+2&&el.scrollHeight<=el.clientHeight+2});
+  await button('Reset zoom to 100%').click();
+  await button('Open full screen').click();
+  const modal=page.getByRole('dialog',{name:'Full screen reasoning map'});
+  await modal.waitFor();
+  assert.equal(await modal.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+  assert.equal(await modal.locator('.mece-tree').getByRole('button').count(),18);
+  await capture('live-full');
+  const overview=modal.getByRole('button',{name:/Map overview/});
+  if(width<=390){
+    const before=await canvas().evaluate(el=>el.scrollLeft);
+    assert.ok(before>0);
+    await overview.click({position:{x:7,y:12}});
+    assert.ok(await canvas().evaluate(el=>el.scrollLeft)<before);
+  }
+  await modal.getByRole('button',{name:'Collapse all'}).click();
+  assert.equal(await modal.locator('.mece-tree').getByRole('button').count(),9);
+  await modal.getByRole('button',{name:'Expand all'}).click();
+  await modal.getByRole('button',{name:'Region 8',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.picked),'b8');
+  await page.keyboard.press('Escape');
+  await modal.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
+  await page.evaluate(()=>window.view('map'));
+  await button('Share map').waitFor();
+  await button('Open full screen').click();
+  await modal.getByRole('slider').press('Home');
+  await modal.getByText('1 / 2',{exact:false}).waitFor();
+  await modal.getByRole('slider').press('End');
+  await modal.getByRole('button',{name:'Vehicles, 105,000'}).click();
+  await modal.getByRole('button',{name:'Collapse branch'}).click();
+  await modal.getByRole('button',{name:'Expand branch'}).click();
+  await capture('review-full');
+  if(width===320){
+    await page.setViewportSize({width,height:568});
+    await capture('review-short');
+    assert.ok(await canvas().evaluate(el=>el.clientHeight)>=100);
+    if(await overview.isVisible()){
+      const a=await canvas().boundingBox(),b=await overview.boundingBox();
+      assert.ok(b.y>=a.y+a.height,'overview covers the diagram');
+    }
+    await modal.getByRole('button',{name:'Fit',exact:true}).click();
+    await page.waitForFunction(()=>{const el=document.querySelector('dialog[open] [aria-label="Reasoning map canvas"]');return el.scrollWidth<=el.clientWidth+2&&el.scrollHeight<=el.clientHeight+2});
+    await capture('fit-short');
+    await page.setViewportSize({width,height:1000});
+  }
+  await modal.getByRole('button',{name:'Share map'}).click();
+  const preview=page.getByRole('dialog',{name:'Preview map image'});
+  await preview.waitFor();
+  const image=preview.locator('canvas');
+  assert.ok(await image.evaluate(el=>el.clientWidth<=el.parentElement.clientWidth+1));
+  await button('Enlarge image').click();await button('Fit image').click();
+  const drawn=()=>page.evaluate(()=>window.drawn.join(' '));
+  assert.doesNotMatch(await drawn(),/105,000|6.3 million|I assume|I estimate|sample|demo/);
+  await preview.getByLabel('Include figures').check();
+  assert.match(await drawn(),/105,000/);
+  await page.evaluate(()=>window.drawn=[]);
+  await preview.getByLabel('Use my labels').uncheck();
+  assert.doesNotMatch(await drawn(),/Vehicles|Rides per/);
+  await capture('share-preview');
+  const downloaded=page.waitForEvent('download');
+  await preview.getByRole('button',{name:'Save PNG'}).click();
+  const file=await downloaded;
+  assert.equal(file.suggestedFilename(),'MECE-reasoning-map.png');
+  assert.equal(fs.readFileSync(await file.path()).subarray(1,4).toString(),'PNG');
+  await page.keyboard.press('Escape');
+  await preview.waitFor({state:'hidden'});
+  await modal.getByRole('button',{name:'Close full screen'}).click();
+  await modal.waitFor({state:'hidden'});
   await button('Previous').click();
   assert.match(await text(),/6.3 million rides per day/);
   await button('Next').click();
@@ -144,6 +248,13 @@ async function check(browser, width) {
   const overflow=()=>page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);
   assert.equal(await overflow(),false,'page overflow '+width);
   if(output)await page.screenshot({path:path.join(output,'practice-'+width+'.png'),fullPage:true});
+  await button('Share map').click();
+  await preview.waitFor();
+  await page.evaluate(()=>window.drawn=[]);
+  await preview.getByLabel('Include figures').check();
+  assert.match(await drawn(),/131,250/);
+  assert.doesNotMatch(await drawn(),/I assume|I estimate|sample|demo|Private working copy/);
+  await preview.getByRole('button',{name:'Close preview'}).click();
   await button('Undo').click();
   await page.getByLabel('How do these branches combine').selectOption('/');
   await button('View original').click();
