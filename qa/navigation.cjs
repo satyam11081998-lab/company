@@ -1,6 +1,8 @@
 // Offline navigation checks using real menus, local styles and fictional account data.
 const {chromium}=require('playwright'),ts=require('typescript'),fs=require('node:fs'),assert=require('node:assert/strict');
-const sources={};
+const sources={'@/lib/incident-types':ts.transpileModule(fs.readFileSync('lib/incident-types.ts','utf8'),{
+ compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
+}).outputText};
 for(const name of ['app-nav','section-menu','us/shell/us-app-shell','incident-monitor']){
   sources['@/components/'+name]=ts.transpileModule(fs.readFileSync('components/'+name+'.tsx','utf8'),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.React,esModuleInterop:true}
@@ -82,7 +84,8 @@ async function run(browser,region){
    await fetch('/api/ack');await fetch('/api/incidents');await fetch('https://external.invalid/');
    return [await response.text(),window.faults];
  });
- assert.deepEqual(results,['example',[['service',undefined,false],['service',undefined,true]]]);
+ const detail={screen:'home',signal:'website API',status:503};
+ assert.deepEqual(results,['example',[['service',undefined,false,detail],['service',undefined,true,detail]]]);
  assert.deepEqual(errors,[]);
  await page.close();
  console.log(region+' passed navigation, keyboard toggle, saved preference, access gates, practice width and incident monitor');

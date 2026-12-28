@@ -336,7 +336,11 @@ async function check(browser, width) {
   await page.evaluate(()=>window.offline=false);
   await button('Show a hint').click();
   await page.getByText('Hint opened').waitFor();
+  // Both screens show the same hint. Wait for the old, keyed input to
+  // detach so text is entered into the newly mounted form.
+  const previousAnswer=await ans.elementHandle();
   await page.evaluate(()=>window.runCheck(2));
+  await previousAnswer.waitForElementState('hidden');
   await page.getByText('Hint opened').waitFor();
   await ans.fill(correct);
   await button('Check my answer').click();
