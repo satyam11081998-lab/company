@@ -14,7 +14,7 @@ function load(file, mocks = {}) {
   new Function('exports','require',js)(exp, id => mocks[id] || require(id));
   return exp;
 }
-const {quantity, buildTree, framesOf, parseDraft, consistentFlags, linkExchanges, learningText} = load('lib/practice/review.ts');
+const {quantity, scenario, buildTree, framesOf, parseDraft, consistentFlags, linkExchanges, learningText} = load('lib/practice/review.ts');
 const {starterHint,roleMatch} = load('lib/practice/mode.ts');
 const nodes = [
   {id:'fleet',label:'Fleet',value:'105000'},
@@ -33,6 +33,23 @@ assert.equal(buildTree(frames[1],{}).lookup.get('fleet').value,'105000');
 for (const x of ['0','60 rides','3,2','1/2','Infinity','0x40','','5e3']) {
   assert.equal(buildTree(frames[1],{...draft,capacity:{value:x}}).lookup.get('fleet').value,'Check inputs');
 }
+const original={fleet:{op:'/'}};
+const reduced=scenario(frames[1],original,'fleet','capacity',-20);
+assert.deepEqual([reduced.value,reduced.before,reduced.after,reduced.rate],['48','105,000','131,250',25]);
+assert.deepEqual(original,{fleet:{op:'/'}});
+assert.equal(scenario(frames[1],original,'fleet','demand',20).value,'7.56 million');
+assert.equal(scenario(frames[1],original,'fleet','fleet',1),null);
+assert.equal(scenario(frames[1],original,'fleet','demand',99),null);
+assert.equal(scenario(frames[1],{},'fleet','capacity',20),null);
+assert.equal(scenario(frames[1],{...original,capacity:{value:'0'}},'fleet','demand',20),null);
+const nested=framesOf([...nodes,{id:'people',label:'Residents',parent:'demand',value:'21m'},{id:'rate',label:'Adoption',parent:'demand',value:'30%'}],[])[0];
+const all={...original,demand:{op:'*'}};
+const lower=scenario(nested,all,'fleet','rate',-20);
+assert.deepEqual([lower.value,lower.end],['24%',84000]);
+assert.equal(scenario(nested,original,'fleet','rate',-20),null);
+assert.equal(scenario(nested,all,'fleet','demand',-20),null);
+assert.equal(scenario(nested,all,'fleet','people',10).value,'23.1m');
+console.log('PASS scenario replay, denominator direction, nested changes, unchanged source, units and missing inputs');
 assert.equal(quantity('21m')*quantity('30%'),6300000);
 assert.equal(quantity('1,05,000'),105000);
 assert.equal(quantity('2.1 crore'),21000000);

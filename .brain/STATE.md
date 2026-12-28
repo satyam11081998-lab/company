@@ -1,17 +1,17 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 14:36 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 14:50 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/reasoning-map-controls (frontend) / main (backend)
+**Branch:** feat/learning-measurement (frontend) / main (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-28 14:36 UTC
+**Last sync:** 2026-12-28 14:50 UTC
 
 ## Last 5 commits — frontend
-- fdab279 Give practice and results a zoomable reasoning map with replay and private PNG previews (Codex, 2026-12-28)
-- 96a82b2 Guard marketing delivery, route open support cases and correct CRM response and status reporting (satyam11081998-lab, 2026-12-28)
-- 961706d Add admin dropdowns to switch conversation and analysis AI to top models (SatyamSK, 2026-12-28)
-- 9c36a4c Bring reasoning and marks to the top of results and keep review drafts across sections (satyam11081998-lab, 2026-12-27)
-- bfe1733 Ship unscored Learning reviews, editable maps, private follow-up practice and CV example notes (satyam11081998-lab, 2026-12-27)
+- ed9ff48 Separate campus activity and deals, show cost coverage and verify reporting boundaries (Codex, 2026-12-28)
+- 13dd1cb Preview learner journeys with support priority and stable comparison groups (Codex, 2026-12-28)
+- 7fcbe85 Offer an on-demand practice suggestion grounded in scored reviews (Codex, 2026-12-28)
+- 11167e6 Keep in-progress practice suggestion isolated for follow-up (Codex, 2026-12-28)
+- 4faee31 Separate one-time purchases from subscriptions and handle conflicting term evidence (Codex, 2026-12-28)
 
 ## Last 5 commits — backend
 - 65e7192 Trace practice reasoning, reconcile quantitative feedback and flag suggested CV metrics (satyam11081998-lab, 2026-12-27)

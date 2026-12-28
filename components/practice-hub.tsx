@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import NextPractice from '@/components/practice/next-practice';
 import { roles, roleMatch } from '@/lib/practice/mode';
 import type { PracticeCase } from '@/lib/practice-cases';
 import { Card } from '@/components/ui/card';
@@ -17,6 +18,7 @@ import {
 import { Search, Shuffle, Activity, Calculator, Briefcase, Check, CheckCircle2, Filter } from 'lucide-react';
 
 interface PracticeHubProps {
+  canPersonalize?: boolean;
   cases: PracticeCase[]; // From database (Scored Cases)
   attemptedCaseIds?: string[];
   initialTab?: string;
@@ -28,7 +30,7 @@ type TabType = 'all' | 'scored' | 'guesstimates' | 'attempted';
 
 const ALL_DOMAINS_VALUE = '__all__';
 
-export default function PracticeHub({ cases, attemptedCaseIds = [], initialTab = 'all', variant = 'default' }: PracticeHubProps) {
+export default function PracticeHub({ canPersonalize, cases, attemptedCaseIds = [], initialTab = 'all', variant = 'default' }: PracticeHubProps) {
   const L = variant === 'us'
     ? { scored: 'Cases', sizing: 'Market sizing', sizingTag: 'Market sizing', card: 'rounded-[16px] border-border/80 shadow-[0_1px_2px_rgba(15,28,51,0.04),0_12px_32px_-20px_rgba(15,28,51,0.22)] dark:shadow-none', foot: 'rounded-b-[16px]', us: true }
     : { scored: 'Cases', sizing: 'Guesstimates', sizingTag: 'Guesstimate', card: '', foot: 'rounded-b-xl', us: false };
@@ -144,6 +146,8 @@ export default function PracticeHub({ cases, attemptedCaseIds = [], initialTab =
 
   return (
     <div className="space-y-6">
+      {canPersonalize && activeTab!=='attempted' && <NextPractice key={activeTab} tab={activeTab}
+        cases={filteredScored} estimates={filteredGuesstimates} sizing={L.sizing}/>}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex flex-wrap items-center gap-2 text-small font-semibold">
           Preparing for

@@ -2,9 +2,10 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import type { StructureNode } from '@/lib/interview-api';
 import StructureTree from '@/components/solve/structure-tree';
 import { createClient } from '@/lib/supabase/client';
-import { buildTree, quantity, type Draft, type Change } from '@/lib/practice/review';
+import { buildTree, quantity, scenario, scenarioInputs, type Draft, type Change, type Frame } from '@/lib/practice/review';
 import { isCapacityQuestion } from '@/lib/practice/mode';
 import type { ReviewData } from '@/lib/practice/review-data';
 import SkillRetry from './skill-retry';
@@ -77,10 +78,10 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  function change(fields: Change) {
-    if (!node) return;
+  function change(fields: Change, branch = node?.id) {
+    if (!branch) return;
     setUndo(stack => [...stack.slice(-39),draft]);
-    setDraft({...draft,[node.id]:{...item,...fields}});
+    setDraft({...draft,[branch]:{...draft[branch],...fields}});
     setStatus('');
   }
   async function persist(remove = false) {
@@ -187,6 +188,8 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
               <p className="mt-2 text-muted-foreground">{current.value === 'Check inputs' ? 'Enter a number for each child and check the denominator.' : 'Check the units and time periods. Only the arithmetic is automatic.'}</p>
             </div> : <label className="block">Revised assumption<input className={input} placeholder="Number or percentage" maxLength={60} value={item.value ?? node.value} onChange={e => change({value:e.target.value})}/></label>}
             <label className="block">Unit and period<input className={input} maxLength={60} placeholder="e.g. rides per vehicle per day" value={item.unit || ''} onChange={e => change({unit:e.target.value})}/></label>
+            {current.op && <CompareInput key={JSON.stringify([node.id,draft])} frame={frame} draft={draft} output={current}
+              apply={(id,value)=>change({value},id)}/>}
             <label className="block">How did you get it?<textarea className={input} rows={2} maxLength={320} value={item.note || ''} onChange={e => change({note:e.target.value})}/></label>
             <div className="flex flex-wrap gap-4">
               <button type="button" className={action} disabled={!undo.length} onClick={() => {
@@ -222,4 +225,52 @@ export default function PracticeReview({review: r, title, sizing, history}: Prop
       <SkillRetry skill={capacity ? 'capacity' : sizing ? 'sizing' : margin ? 'margin' : 'decision'} />
     </section>
   );
+}
+
+function CompareInput({frame,draft,output,apply}:{
+  frame:Frame;draft:Draft;output:StructureNode;
+  apply:(id:string,value:string)=>void;
+}){
+  const options=scenarioInputs(output);
+  const [id,setId]=useState(options[0]?.id || '');
+  const [percent,setPercent]=useState(0);
+  const selected=options.find(n=>n.id===id);
+  if(!selected || output.value==='Check inputs') return null;
+  const test=scenario(frame,draft,output.id,id,percent);
+  const max=test?Math.max(test.start,test.end):0;
+  const unit=draft[output.id]?.unit || '';
+  return <section aria-label="Compare assumptions" className="min-w-0 space-y-2 border-y border-border py-3">
+    <h3 className="text-body font-semibold">What if one input changes?</h3>
+    <label className="block">Change one assumption
+      <select className={input+' truncate'} value={id} onChange={e=>{setId(e.target.value);setPercent(0);}}>
+        {options.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}
+      </select>
+    </label>
+    <div className="flex flex-wrap items-baseline justify-between gap-1 tabular-nums">
+      <span>{selected.value} &rarr; <strong>{test?.value || 'Unavailable'}</strong> {draft[id]?.unit}</span>
+      <span>{percent>0?'+':''}{percent}%</span>
+    </div>
+    <input type="range" aria-label="Relative change in assumption" className="h-9 w-full accent-foreground"
+      min={-50} max={50} step={1} value={percent} onChange={e=>setPercent(Number(e.target.value))}/>
+    <div className="flex justify-between text-micro text-muted-foreground">
+      <span>50% lower</span><span>Current</span><span>50% higher</span>
+    </div>
+    {test ? <div className="space-y-2 rounded-lg bg-muted p-3 tabular-nums" aria-live="polite">
+      <strong>{output.label}{unit?' ('+unit+')':''}</strong>
+      {([['Current',test.before,test.start],['What if',test.after,test.end]] as const).map(([label,text,amount])=>
+        <div key={label}>
+          <div className="flex flex-wrap justify-between gap-x-2"><span>{label}</span><strong>{text}</strong></div>
+          {max>0 && test.start>=0 && test.end>=0 && <div aria-hidden className="mt-1 h-2 rounded-full bg-card">
+            <div className={'h-full rounded-full '+(label==='Current'?'bg-muted-foreground':'bg-foreground')} style={{width:(100*amount/max)+'%'}}/>
+          </div>}
+        </div>)}
+      {test.rate!==null && percent!==0 && <p className="font-semibold">{test.end===test.start?'No change':
+        (Math.abs(test.rate)<0.01?'Under 0.01':Math.abs(test.rate).toLocaleString('en-US',{maximumFractionDigits:2}))+'% '+(test.rate>0?'higher':'lower')}</p>}
+    </div> : <p role="alert">Choose a smaller change or check your inputs.</p>}
+    <p className="text-micro text-muted-foreground">Only this input varies. Check the units and whether the new value is realistic.</p>
+    <div className="flex flex-wrap gap-x-4">
+      <button type="button" className={action} disabled={!test || !percent} onClick={()=>test && apply(id,test.value)}>Apply to copy</button>
+      <button type="button" className={action} disabled={!percent} onClick={()=>setPercent(0)}>Reset preview</button>
+    </div>
+  </section>;
 }

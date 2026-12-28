@@ -95,10 +95,10 @@ export default async function PracticePage({
             variant="us"
             message="Today’s case and market sizing question are free without an account. The full library, every case and every sizing question, opens when you sign up."
           >
-            <PracticeHub key={initialTab} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} variant="us" />
+            <PracticeHub canPersonalize={!isGuest} key={initialTab} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} variant="us" />
           </LoginToContinueOverlay>
         ) : (
-          <PracticeHub key={initialTab} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} variant="us" />
+          <PracticeHub canPersonalize={!isGuest} key={initialTab} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} variant="us" />
         )}
       </div>
     );
@@ -120,10 +120,10 @@ export default async function PracticePage({
             row from the content it is describing. */}
         {isGuest ? (
           <LoginToContinueOverlay next="/practice">
-            <PracticeHub cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} />
+            <PracticeHub canPersonalize={!isGuest} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} />
           </LoginToContinueOverlay>
         ) : (
-          <PracticeHub cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} />
+          <PracticeHub canPersonalize={!isGuest} cases={cases} attemptedCaseIds={attemptedCaseIds} initialTab={initialTab} />
         )}
       </main>
     </div>

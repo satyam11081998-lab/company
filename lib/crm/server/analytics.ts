@@ -4,10 +4,11 @@
  * Razorpay-verified INR revenue (the sync's mece_revenue_inr), internal
  * accounts are excluded, and USD/EUR are never mixed into rupee totals.
  */
+import { learningData } from './learning-data';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import {
-  type CustomerFact, type SpendItem, cacByChannel, channelOf, clvFinite, clvGuptaLehmann, clvSimple, cohortTable, concentration, customerEquity,
-  customerProfit, deciles, estimateMargin, estimateRetention, expectedLifetime, lifecycleFunnel, quadrants, whaleCurve, QUADRANT_ADVICE,
+  type CustomerFact, type SpendItem, cacByChannel, channelOf, clvFinite, monthlyRate, clvSimple, cohortTable, concentration, customerEquity,
+  customerProfit, deciles, estimateMargin, expectedLifetime, lifecycleFunnel, quadrants, whaleCurve, QUADRANT_ADVICE,
 } from '@/lib/crm/analytics';
 import { summarize } from '@/lib/crm/surveys';
 import { canSetup, fieldAccess } from '@/lib/crm/permissions';
@@ -16,14 +17,15 @@ import { CrmAccessError, CrmUserError } from './context';
 import { queryAll } from './records';
 import type { Meta } from './meta';
 
-export interface AnalyticsSettings { usdInr: number; annualDiscount: number; horizonMonths: number; costPerCase: number; feePct: number }
-export const DEFAULT_ANALYTICS: AnalyticsSettings = { usdInr: 84, annualDiscount: 0.12, horizonMonths: 24, costPerCase: 150, feePct: 0.02 };
+export interface AnalyticsSettings { scenarioRetention:number; usdInr: number; annualDiscount: number; horizonMonths: number; costPerCase: number; feePct: number }
+export const DEFAULT_ANALYTICS: AnalyticsSettings = { scenarioRetention:0.05, usdInr: 84, annualDiscount: 0.12, horizonMonths: 24, costPerCase: 150, feePct: 0.02 };
 
 export async function loadAnalyticsSettings(): Promise<AnalyticsSettings> {
   const { data } = await createServiceClient().from('crm_settings').select('value').eq('key', 'analytics.settings').maybeSingle();
   const v = ((data as { value?: Partial<AnalyticsSettings> } | null)?.value ?? {}) as Partial<AnalyticsSettings>;
   const n = (x: unknown, lo: number, hi: number, d: number) => { const y = Number(x); return Number.isFinite(y) && y >= lo && y <= hi ? y : d; };
   return {
+    scenarioRetention:n(v.scenarioRetention,0,0.99,DEFAULT_ANALYTICS.scenarioRetention),
     usdInr: n(v.usdInr, 1, 1000, DEFAULT_ANALYTICS.usdInr), annualDiscount: n(v.annualDiscount, 0, 1, DEFAULT_ANALYTICS.annualDiscount),
     horizonMonths: n(v.horizonMonths, 1, 120, DEFAULT_ANALYTICS.horizonMonths), costPerCase: n(v.costPerCase, 0, 100000, DEFAULT_ANALYTICS.costPerCase), feePct: n(v.feePct, 0, 0.2, DEFAULT_ANALYTICS.feePct),
   };
@@ -34,18 +36,20 @@ export async function saveAnalyticsSettings(ctx: CrmContext, raw: Partial<Analyt
   const svc = createServiceClient();
   const cur = await loadAnalyticsSettings();
   const RANGES: Record<keyof AnalyticsSettings, [number, number, string]> = {
+    scenarioRetention:[0,0.99,'Choose a monthly retention assumption between 0 and 0.99.'],
     usdInr: [1, 1000, 'USD → INR must be between 1 and 1000.'], annualDiscount: [0, 1, 'The discount rate is a fraction between 0 and 1 (0.12 = 12%).'],
     horizonMonths: [1, 120, 'The horizon must be 1–120 months.'], costPerCase: [0, 100000, 'Cost per case must be ₹0–₹1,00,000.'], feePct: [0, 0.2, 'The payment fee is a fraction between 0 and 0.2.'],
   };
   const merged: AnalyticsSettings = { ...cur };
   for (const [k, v] of Object.entries(raw ?? {})) {
-    if (!(k in RANGES)) continue;
+    if (!Object.prototype.hasOwnProperty.call(RANGES,k)) continue;
     const [lo, hi, msg] = RANGES[k as keyof AnalyticsSettings];
     const x = Number(v);
     if (!Number.isFinite(x) || x < lo || x > hi) throw new CrmUserError(msg);
     merged[k as keyof AnalyticsSettings] = x;
   }
-  await svc.from('crm_settings').upsert({ key: 'analytics.settings', value: merged, updated_at: new Date().toISOString(), updated_by: ctx.userId });
+  const {error} = await svc.from('crm_settings').upsert({ key: 'analytics.settings', value: merged, updated_at: new Date().toISOString(), updated_by: ctx.userId });
+  if(error) throw new CrmUserError('Could not save your assumptions. Please retry.');
   return loadAnalyticsSettings();
 }
 
@@ -86,18 +90,19 @@ export async function customerAnalytics(ctx: CrmContext, meta: Meta) {
   const payers = facts.filter((f) => f.payments > 0 && f.revenue > 0);
 
   // ---- retention, margin, CLV
-  const ret = estimateRetention(facts, now);
+  const ret = {monthly:s.scenarioRetention,cycleDays:30};
+  const learning = ctx.superAdmin ? await learningData(ctx,s).catch(()=>null) : null;
   const mar = estimateMargin(facts, ret.cycleDays, now, s.feePct);
   const base = { monthlyMargin: mar.marginPerMonth, retention: ret.monthly, annualDiscount: s.annualDiscount, horizonMonths: s.horizonMonths };
-  const clv = { simple: clvSimple(base), guptaLehmann: clvGuptaLehmann(base), finite: clvFinite(base), lifetimeMonths: expectedLifetime(base.retention) };
+  const clv = { simple: clvSimple(base), discounted: Math.round(100*base.monthlyMargin/(1+monthlyRate(s.annualDiscount)-base.retention))/100, finite: clvFinite(base), lifetimeMonths: expectedLifetime(base.retention) };
   const segmentBy = (key: (f: CustomerFact) => string) => {
     const groups = new Map<string, CustomerFact[]>();
     for (const f of payers) groups.set(key(f), [...(groups.get(key(f)) ?? []), f]);
     return [...groups.entries()].map(([seg, rows]) => {
-      const r = estimateRetention(rows, now, 45, ret.monthly);
+      const r = ret;
       const m = estimateMargin(rows, r.cycleDays, now, s.feePct);
       const i = { monthlyMargin: m.marginPerMonth, retention: r.monthly, annualDiscount: s.annualDiscount, horizonMonths: s.horizonMonths };
-      return { segment: seg, customers: rows.length, revenue: Math.round(rows.reduce((a, x) => a + x.revenue, 0)), arpuMonth: m.arpu, marginMonth: m.marginPerMonth, retention: r.monthly, retentionEstimated: r.estimated, clvSimple: clvSimple(i), clvDiscounted: clvFinite(i) };
+      return { segment: seg, customers: rows.length, revenue: Math.round(rows.reduce((a, x) => a + x.revenue, 0)), arpuMonth: m.arpu, marginMonth: m.marginPerMonth, retention: r.monthly, retentionEstimated: false, clvSimple: clvSimple(i), clvDiscounted: clvFinite(i) };
     }).sort((a, b) => b.revenue - a.revenue);
   };
 
@@ -114,7 +119,7 @@ export async function customerAnalytics(ctx: CrmContext, meta: Meta) {
   const cac90 = cacByChannel(facts, spend, now - 90 * 86_400_000, now + 1);
   const cacAll = cacByChannel(facts, spend, 0, now + 1);
   const newPerMonth = Math.round((facts.filter((f) => f.firstPaid && now - new Date(f.firstPaid).getTime() <= 90 * 86_400_000).length / 3) * 10) / 10;
-  const equity = customerEquity({ ...base, currentCustomers: facts.filter((f) => f.plan !== 'free').length || payers.length, newPerMonth, cac: cacAll.blendedCac ?? 0, acquisitionMonths: 12 });
+  const equity = customerEquity({ ...base, currentCustomers: facts.filter((f) => f.plan !== 'free').length, newPerMonth, cac: cacAll.blendedCac ?? 0, acquisitionMonths: 12 });
 
   // ---- profitability (ABC) and concentration
   const activePayers = payers.length || 1;
@@ -140,7 +145,7 @@ export async function customerAnalytics(ctx: CrmContext, meta: Meta) {
   for (const f of facts) if (f.segment) rfm.set(f.segment, (rfm.get(f.segment) ?? 0) + 1);
 
   return {
-    settings: s,
+    learning, showLearning:ctx.superAdmin, settings: s,
     population: { contacts: facts.length, payers: payers.length, onPlan: facts.filter((f) => f.plan !== 'free').length, revenue: Math.round(payers.reduce((a, f) => a + f.revenue, 0)) },
     retention: ret, margin: mar, clv,
     clvBy: { plan: segmentBy((f) => f.plan), channel: segmentBy((f) => f.channel), market: segmentBy((f) => f.market), rfm: segmentBy((f) => f.segment ?? 'Not scored') },

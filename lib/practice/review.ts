@@ -130,7 +130,46 @@ export function buildTree(frame: Frame, draft: Draft) {
   for (const b of frame.nodes) if (!frame.nodes.some(n => n.id === b.parent) && !visited.has(b.id)) children.push(visit(b));
   for (const b of frame.nodes) if (!visited.has(b.id)) children.push(visit(b));
   const root: StructureNode = {id:'__root', label:'Your approach', children};
-  return { root, lookup };
+  return { root, lookup, values };
+}
+
+// Follow only relationships the learner has explicitly defined. A branch with
+// no operation keeps its own stated value even if it also has child nodes.
+export function scenarioInputs(result: StructureNode) {
+  const inputs: StructureNode[] = [];
+  function walk(node: StructureNode) {
+    if(node.op) { node.children?.forEach(walk); return; }
+    const amount=quantity(node.value || '');
+    if(amount!==null && amount>0) inputs.push(node);
+  }
+  if(result.op) walk(result);
+  return inputs;
+}
+
+// Preserve the displayed scale (30% -> 24%, 6.3 million -> 5.04 million).
+// Re-run the same tree calculation using the exact text that could be saved.
+export function scenario(frame:Frame, draft:Draft, output:string, input:string, percent:number) {
+  if(!Number.isInteger(percent) || Math.abs(percent)>50) return null;
+  const current=buildTree(frame,draft);
+  const result=current.lookup.get(output);
+  const start=current.values.get(output);
+  if(!result || start==null) return null;
+  const source=scenarioInputs(result).find(n=>n.id===input);
+  if(!source?.value) return null;
+  const raw=source.value.trim();
+  const suffix=raw.match(/\s*[%a-z]+$/i)?.[0] || '';
+  const n=Number(raw.slice(0,raw.length-suffix.length).replace(/,/g,''));
+  const scaled=n*(100+percent)/100;
+  if(!Number.isFinite(scaled) || scaled<=0 || scaled>Number.MAX_SAFE_INTEGER) return null;
+  const value=percent===0 ? raw : new Intl.NumberFormat('en-US',{maximumSignificantDigits:14,useGrouping:false}).format(scaled)+suffix;
+  if(value.length>60 || !quantity(value)) return null;
+  const copy={...draft,[input]:{...draft[input],value}};
+  const changed=buildTree(frame,copy);
+  const end=changed.values.get(output);
+  if(end==null)return null;
+  const rate=start>0 ? 100*(end-start)/start : null;
+  return {value,start,end,rate:rate!==null && Number.isFinite(rate)?rate:null,
+    before:result.value,after:changed.lookup.get(output)?.value};
 }
 
 // Never convert a scored verdict into a practice grade through free-form prose.

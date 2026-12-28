@@ -10,6 +10,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { anSaveSettings } from '@/app/(app)/crm/insight-actions';
 import { Bars, Button, Card, Field, Stat, inp, inr } from '../ui';
+import JourneyPreview from './journey-preview';
+import LearningMetrics from './learning-metrics';
 import { Chart } from './chart';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -17,40 +19,44 @@ type A = any;
 const pct = (x: number | null | undefined, d = 1) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(d)}%`);
 const p = (x: number | null | undefined) => (x === null || x === undefined ? '—' : `${x}%`);
 const TABS = [
-  ['overview', 'CLV and equity'], ['segments', 'CLV by segment'], ['cac', 'Acquisition (CAC)'], ['profit', 'Profitability'], ['lifecycle', 'Lifecycle and cohorts'], ['loyalty', 'Loyalty (NPS/CSAT/CES)'], ['settings', 'Assumptions'],
+  ['learning','Learning and receipts'], ['journeys','Journey previews'], ['overview', 'CLV scenarios'], ['segments', 'CLV by segment'], ['cac', 'Acquisition (CAC)'], ['profit', 'Profitability'], ['lifecycle', 'Lifecycle and cohorts'], ['loyalty', 'Loyalty (NPS/CSAT/CES)'], ['settings', 'Assumptions'],
 ] as const;
 
 export default function AnalyticsView({ data, canEdit }: { data: A; canEdit: boolean }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview');
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(data.showLearning?'learning':'overview');
   const d = data;
   const mDisc = Math.pow(1 + d.settings.annualDiscount, 1 / 12) - 1;
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold">Customer analytics</h1>
-        <p className="text-sm text-muted-foreground">{d.population.contacts.toLocaleString('en-IN')} customers (internal and test accounts excluded) · {d.population.payers} have paid · lifetime revenue {inr(d.population.revenue)}</p>
+        <p className="text-sm text-muted-foreground">{d.population.contacts.toLocaleString('en-IN')} customers (internal and test accounts excluded) · {d.population.payers} have INR revenue · recorded INR revenue including add-ons {inr(d.population.revenue)}</p>
       </div>
       <div className="flex flex-wrap gap-1 border-b border-border" role="tablist">
-        {TABS.map(([k, label]) => (
+        {TABS.filter(([k])=>!['learning','journeys'].includes(k)||d.showLearning).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === k ? 'border-navy font-medium text-navy' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{label}</button>
         ))}
       </div>
 
+      {tab === 'learning' && d.showLearning && (d.learning ? <LearningMetrics data={d.learning} /> :
+        <p role="alert" className="rounded-lg border border-border bg-card p-4">The source data could not be loaded in full. Refresh before making decisions.</p>)}
+      {tab==='journeys' && d.showLearning && (d.learning?.journeys ? <JourneyPreview data={d.learning.journeys}/> :
+        <p role="alert" className="rounded-lg border border-border bg-card p-4">The complete audience could not be verified. Refresh to retry.</p>)}
       {tab === 'overview' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Monthly retention (r)" value={pct(d.retention.monthly)} hint={d.retention.estimated ? `from ${d.retention.sample} paying customers’ renewals` : 'default — fewer than 10 eligible payers'} tone={d.retention.estimated ? undefined : 'warn'} />
+            <Stat label="Assumed monthly retention" value={pct(d.retention.monthly)} hint="Scenario input. Change it under Assumptions." tone="warn" />
             <Stat label="Margin per customer-month (m)" value={inr(d.margin.marginPerMonth)} hint={`ARPU ${inr(d.margin.arpu)}/mo${d.margin.grossMarginPct !== null ? ` × ${d.margin.grossMarginPct}% gross margin` : ''}`} />
             <Stat label="Expected lifetime" value={`${d.clv.lifetimeMonths} months`} hint="1 ÷ (1 − r)" />
             <Stat label="Discount rate (d)" value={`${(d.settings.annualDiscount * 100).toFixed(0)}% a year`} hint={`${(mDisc * 100).toFixed(2)}% a month`} />
           </div>
-          <Card title="Customer lifetime value — three ways">
+          <Card title="Modelled customer lifetime value">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Simple (no discounting)</p><p className="text-2xl font-semibold">{inr(d.clv.simple)}</p><p className="mt-1 font-mono text-[11px] text-muted-foreground">CLV = m ÷ (1 − r)</p></div>
-              <div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Discounted, infinite horizon (Gupta–Lehmann)</p><p className="text-2xl font-semibold">{inr(d.clv.guptaLehmann)}</p><p className="mt-1 font-mono text-[11px] text-muted-foreground">CLV = m × r ÷ (1 + d − r)</p></div>
+              <div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Discounted, infinite horizon</p><p className="text-2xl font-semibold">{inr(d.clv.discounted)}</p><p className="mt-1 font-mono text-[11px] text-muted-foreground">CLV = m ÷ (1 + d − r)</p></div>
               <div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Discounted, {d.settings.horizonMonths}-month horizon</p><p className="text-2xl font-semibold">{inr(d.clv.finite)}</p><p className="mt-1 font-mono text-[11px] text-muted-foreground">CLV = Σₜ m·rᵗ⁻¹ ÷ (1+d)ᵗ, t = 1…{d.settings.horizonMonths}</p></div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">r is estimated from how often paying customers buy again within one billing cycle ({d.retention.cycleDays} days); m is revenue per customer-month after payment fees and the AI cost to serve them (support cost is counted in Profitability).</p>
+            <p className="mt-3 text-xs text-muted-foreground">All models include the first month. Discounted models receive margin at month end. Retention is an editable assumption. The margin estimate uses INR receipts across products, payment fees and AI costs over 30-day months. Support costs appear under Profitability.</p>
           </Card>
           <Card title="Customer equity (value of the customer base)">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -71,10 +77,10 @@ export default function AnalyticsView({ data, canEdit }: { data: A; canEdit: boo
               <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
                 <thead className="text-xs text-muted-foreground"><tr className="text-right"><th className="py-1 text-left font-medium">Segment</th><th className="font-medium">Payers</th><th className="font-medium">Revenue</th><th className="font-medium">m / mo</th><th className="font-medium">r</th><th className="font-medium">CLV</th><th className="font-medium">CLV (disc.)</th></tr></thead>
                 <tbody>{(d.clvBy[k] as A[]).map((s) => (
-                  <tr key={s.segment} className="border-t border-border text-right tabular-nums"><td className="py-1 text-left capitalize">{s.segment}</td><td>{s.customers}</td><td>{inr(s.revenue)}</td><td>{inr(s.marginMonth)}</td><td title={s.retentionEstimated ? 'estimated from this segment' : 'too few customers — overall rate used'}>{pct(s.retention, 0)}{s.retentionEstimated ? '' : '*'}</td><td>{inr(s.clvSimple)}</td><td>{inr(s.clvDiscounted)}</td></tr>
+                  <tr key={s.segment} className="border-t border-border text-right tabular-nums"><td className="py-1 text-left capitalize">{s.segment}</td><td>{s.customers}</td><td>{inr(s.revenue)}</td><td>{inr(s.marginMonth)}</td><td title={s.retentionEstimated ? 'estimated from this segment' : 'Shared scenario assumption'}>{pct(s.retention, 0)}{s.retentionEstimated ? '' : '*'}</td><td>{inr(s.clvSimple)}</td><td>{inr(s.clvDiscounted)}</td></tr>
                 ))}{!(d.clvBy[k] as A[]).length && <tr><td colSpan={7} className="py-4 text-center text-muted-foreground">No paying customers yet.</td></tr>}</tbody>
               </table></div>
-              <p className="mt-2 text-[11px] text-muted-foreground">* fewer than 10 eligible customers in the segment, so the overall retention rate is used.</p>
+              <p className="mt-2 text-[11px] text-muted-foreground">* All segments use the same monthly retention assumption for comparison.</p>
             </Card>
           ))}
         </div>
@@ -171,6 +177,7 @@ function Settings({ s, canEdit }: { s: A; canEdit: boolean }) {
   return (
     <Card title="Assumptions used above">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {num('scenarioRetention','Assumed monthly retention','Scenario only. Enter 0.20 for 20%.','0.01')}
         {num('annualDiscount', 'Annual discount rate', 'e.g. 0.12 = 12% (cost of capital)', '0.01')}
         {num('horizonMonths', 'CLV horizon (months)', 'for the finite-horizon CLV')}
         {num('usdInr', 'USD → INR', 'converts AI cost (billed in USD)', '0.5')}
