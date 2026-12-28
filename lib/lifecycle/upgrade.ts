@@ -14,7 +14,7 @@
  */
 import { createServiceClient } from '@/lib/supabase/service';
 import { sendBulk, unsubscribeUrl } from '@/lib/email/send';
-import { suppressionReason } from '@/lib/crm/server/outbox';
+import { marketingHold, draftExpired } from './delivery-policy';
 import { contentMarketOf } from '@/lib/market';
 import { TIER_PRICING, periodSavingPct } from '@/lib/tier';
 import { prepare, type PrepareRow } from './run';
@@ -56,7 +56,7 @@ async function soft<T>(fn: () => PromiseLike<{ data: any; error: any }>): Promis
 }
 
 /** Everyone who currently warrants an upgrade email, best prospects first. */
-export async function upgradeTargets(): Promise<UpgradeTarget[]> {
+export async function upgradeTargets(ignoreDraft?: string): Promise<UpgradeTarget[]> {
   const db = createServiceClient();
   const cols = 'id, email, name, subscription_tier, subscription_expires_at, marketing_opt_out, created_at';
   let { data, error }: { data: any; error: any } = await db.from('users').select(`${cols}, market`).limit(FETCH_LIMIT);
@@ -66,7 +66,7 @@ export async function upgradeTargets(): Promise<UpgradeTarget[]> {
   if (!users.length) return [];
 
   const submits = await soft<{ user_id: string; case_id: string | null; score: number | null; created_at: string }>(() =>
-    db.from('case_attempts').select('user_id, case_id, score, created_at').order('created_at', { ascending: true }).limit(FETCH_LIMIT * 4),
+    db.from('submissions').select('user_id, case_id, score, created_at').eq('ranked',true).order('created_at', { ascending: true }).limit(FETCH_LIMIT * 4),
   );
   const byUser = new Map<string, typeof submits>();
   for (const s of submits) {
@@ -87,12 +87,13 @@ export async function upgradeTargets(): Promise<UpgradeTarget[]> {
 
   // Everything already drafted or sent. Rejected drafts do not count: a person
   // rejecting a draft is a verdict on the wording, not on the recipient.
-  const prior = await soft<{ to_email: string; source_id: string | null; created_at: string; status: string }>(() =>
-    db.from('crm_outbox').select('to_email, source_id, created_at, status').like('source_id', `${SOURCE}%`).neq('status', 'rejected').limit(FETCH_LIMIT),
+  const prior = await soft<{ id:string; to_email: string; source_id: string | null; created_at: string; status: string }>(() =>
+    db.from('crm_outbox').select('id, to_email, source_id, created_at, status').like('source_id', `${SOURCE}%`).neq('status', 'rejected').limit(FETCH_LIMIT),
   );
   const recent = new Set<string>();
   const everLite = new Set<string>();
   for (const p of prior) {
+    if (p.id === ignoreDraft || p.status === 'suppressed' || p.status === 'cancelled') continue;
     const mail = String(p.to_email).toLowerCase();
     if (Date.now() - new Date(p.created_at).getTime() <= COOLDOWN_DAYS * DAY) recent.add(mail);
     // The Lite email promises "I won't send it again". Keep the promise.
@@ -238,12 +239,17 @@ export async function markUpgradeSentByHand(ids: string[], actorId: string): Pro
 export async function testUpgradeDraft(id: string): Promise<{ ok: boolean; to?: string; error?: string }> {
   if (!isUuid(id)) return { ok: false, error: 'Unknown draft.' };
   const s = await readLifecycleSettings();
+  if (s.mode === 'off') return { ok:false, error:'Marketing is off.' };
   if (!s.testEmail) return { ok: false, error: 'Set a test address first.' };
   const db = createServiceClient();
-  const { data } = await db.from('crm_outbox').select('subject, html, text_body').eq('id', id).eq('status', 'pending').like('source_id', `${SOURCE}%`).maybeSingle();
-  const m = data as { subject: string; html: string; text_body: string | null } | null;
-  if (!m) return { ok: false, error: 'That draft is no longer pending.' };
-  const r = await sendBulk([{ to: s.testEmail, subject: m.subject, html: m.html, text: m.text_body ?? undefined, listUnsubscribe: `${SITE}/api/unsubscribe`, replyTo: s.replyTo || undefined }]);
+  const { data:m } = await db.from('crm_outbox').select('subject, text_body, created_at').eq('id', id).eq('status', 'pending').like('source_id', SOURCE+'%').maybeSingle();
+  if (!m || draftExpired(m.created_at)) return {ok:false,error:'Draft unavailable or expired. Regenerate it first.'};
+  const hold = await marketingHold(db,s.testEmail,{test:true});
+  if (hold) return {ok:false,error:hold};
+  // Do not let a test click unsubscribe a learner or register a false open.
+  const text = String(m.text_body || '').split('unsubscribe:')[0].replace(/https?:\/\/\S+/g,'[preview link]');
+  const html = '<pre>'+text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</pre>';
+  const r = await sendBulk([{to:s.testEmail,subject:'[Preview] '+m.subject,html,text}]);
   return r.sent === 1 ? { ok: true, to: s.testEmail } : { ok: false, error: r.error || 'The mail transport refused it.' };
 }
 
@@ -261,7 +267,7 @@ export async function approveUpgradeDrafts(ids: string[], actorId: string): Prom
   const list = ids.filter(isUuid).slice(0, 100);
   if (!list.length) return out;
   const s = await readLifecycleSettings();
-  if (s.mode === 'off') return { ...out, error: 'Email is switched off. Set the mode to manual or auto before sending.' };
+  if (s.mode !== 'auto') return { ...out, error: 'Live marketing is disabled. Use the test preview in Manual mode.' };
   const db = createServiceClient();
 
   for (const id of list) {
@@ -271,9 +277,9 @@ export async function approveUpgradeDrafts(ids: string[], actorId: string): Prom
       .eq('id', id)
       .eq('status', 'pending')
       .like('source_id', `${SOURCE}%`)
-      .select('id, to_email, subject, html, text_body, source_id')
+      .select('id, to_email, subject, html, text_body, source_id, created_at')
       .maybeSingle();
-    const m = claimed as { id: string; to_email: string; subject: string; html: string; text_body: string | null; source_id: string } | null;
+    const m = claimed as { id: string; to_email: string; subject: string; html: string; text_body: string | null; source_id: string; created_at:string } | null;
     if (!m) continue;
 
     const skip = async (reason: string) => {
@@ -281,35 +287,17 @@ export async function approveUpgradeDrafts(ids: string[], actorId: string): Prom
       out.skipped += 1;
     };
 
-    if (await suppressionReason(db, null, m.to_email, 'marketing')) {
-      await skip('blocklisted');
-      continue;
-    }
-    const { data: u } = await db.from('users').select('id, marketing_opt_out, subscription_tier, subscription_expires_at').eq('email', m.to_email).limit(1).maybeSingle();
-    const user = u as { id: string; marketing_opt_out: boolean | null; subscription_tier: string | null; subscription_expires_at: string | null } | null;
-    if (!user) {
-      await skip('account no longer exists');
-      continue;
-    }
-    if (user.marketing_opt_out) {
-      await skip('unsubscribed');
-      continue;
-    }
-    const segment = m.source_id.slice(SOURCE.length) as UpgradeSegment;
-    const activeUntil = user.subscription_expires_at ? new Date(user.subscription_expires_at).getTime() : Infinity;
-    const paidNow = (user.subscription_tier === 'lite' || user.subscription_tier === 'pro') && activeUntil > Date.now();
-    const boughtAlready =
-      (segment === 'lite_to_pro' && user.subscription_tier === 'pro' && paidNow) ||
-      ((segment === 'improving' || segment === 'plateau' || segment === 'habit' || segment === 'lapsed') && paidNow) ||
-      (segment === 'expiring' && activeUntil - Date.now() > 6 * DAY);
-    if (boughtAlready) {
-      await skip('already upgraded or renewed');
-      continue;
-    }
-
     let res: { sent: number; failed: number; error?: string };
     try {
-      res = await sendBulk([{ to: m.to_email, subject: m.subject, html: m.html, text: m.text_body ?? undefined, listUnsubscribe: unsubscribeUrl(user.id), replyTo: s.replyTo || undefined }]);
+      if (draftExpired(m.created_at)) { await skip('Draft expired. Rebuild and review.'); continue; }
+      const target = (await upgradeTargets(m.id)).find(t => t.user.email === m.to_email.toLowerCase());
+      if (!target || SOURCE + target.facts.segment !== m.source_id) { await skip('Audience changed'); continue; }
+      const unsub = unsubscribeUrl(target.user.id);
+      const fresh = renderUpgrade(target.facts,target.user,currentOffer(),SITE,unsub);
+      if (fresh.text !== m.text_body || fresh.subject !== m.subject) { await skip('Offer, dates or copy changed. Review again.'); continue; }
+      const hold = await marketingHold(db,m.to_email,{userId:target.user.id,created:m.created_at});
+      if (hold) { await skip(hold); continue; }
+      res = await sendBulk([{to:m.to_email,...fresh,listUnsubscribe:unsub,replyTo:s.replyTo || undefined}]);
     } catch (e) {
       res = { sent: 0, failed: 1, error: String((e as Error)?.message ?? e) };
     }

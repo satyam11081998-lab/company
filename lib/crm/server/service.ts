@@ -14,7 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import { canSetup, can, ancestors } from '@/lib/crm/permissions';
-import { caseStamps, cleanSla, DEFAULT_SLA, isClosedCase, type SlaPolicy } from '@/lib/crm/sla';
+import { addBusinessHours, caseStamps, cleanSla, DEFAULT_SLA, isClosedCase, type SlaPolicy } from '@/lib/crm/sla';
 import { summarize } from '@/lib/crm/surveys';
 import { isUuid } from '@/lib/crm/fields';
 import type { CrmContext, CrmRecord } from '@/lib/crm/types';
@@ -82,6 +82,20 @@ async function managersOf(svc: SupabaseClient, userId: string): Promise<string[]
  * Cases written by MECE sync (in-app problem reports) bypass the save path,
  * so they arrive without SLA stamps. Stamp every open case that has none.
  */
+export async function routeOpenCases(svc: SupabaseClient) {
+  // Use the sole administrator as a fallback. Never guess between owners.
+  const admins = await svc.from('users').select('id').eq('is_admin',true).limit(2);
+  if (admins.error || admins.data?.length !== 1) return 0;
+  const owner = admins.data[0].id;
+  const routed = await svc.from('crm_records').update({owner_id:owner})
+    .eq('module','cases').is('deleted_at',null).is('merged_into',null).is('owner_id',null)
+    .in('data->>status',['New','Open','In progress','Escalated','On hold','Waiting on customer']).select('id');
+  if (routed.error) throw routed.error;
+  for (const c of routed.data || []) await audit(svc,{actor_id:null,actor_kind:'system',action:'case_routed',
+    module:'cases',record_id:c.id,meta:{owner,reason:'Unassigned support case'}});
+  return routed.data?.length || 0;
+}
+
 export async function stampMissingSla(svc: SupabaseClient): Promise<number> {
   const policy = await loadSla(svc);
   const { rows } = await fetchAll<{ id: string; created_at: string; data: Record<string, unknown> }>(
@@ -162,7 +176,13 @@ export async function serviceDashboard(ctx: CrmContext, meta: Meta) {
   const since = now - 30 * 86_400_000;
   const recent = rows.filter((r) => new Date(r.created_at).getTime() >= since);
   const resolved30 = rows.filter((r) => r.data.resolved_at && new Date(String(r.data.resolved_at)).getTime() >= since);
-  const frt = recent.map((r) => hoursBetween(r.created_at, r.data.first_response_at)).filter((x): x is number => x !== null);
+  const policy = await loadSla();
+  const awaiting = open.filter(r=>!r.data.first_reply_sent_at).map(r=>{
+    const hours = policy.firstResponseHours[String(r.data.priority)] ?? policy.firstResponseHours.Medium;
+    const due = addBusinessHours(new Date(r.created_at),hours,policy.hours).toISOString();
+    return {id:r.id,number:String(r.data.case_number || 'Case'),due,owner:r.owner_id,late:Date.parse(due)<now};
+  }).sort((a,b)=>a.due.localeCompare(b.due));
+  const frt = recent.map((r) => hoursBetween(r.created_at, r.data.first_reply_sent_at)).filter((x): x is number => x !== null);
   const ttr = resolved30.map((r) => hoursBetween(r.created_at, r.data.resolved_at)).filter((x): x is number => x !== null);
   const metSla = resolved30.filter((r) => r.data.sla_due_at && new Date(String(r.data.resolved_at)).getTime() <= new Date(String(r.data.sla_due_at)).getTime()).length;
   const count = (list: CrmRecord[], f: string) => {
@@ -191,6 +211,8 @@ export async function serviceDashboard(ctx: CrmContext, meta: Meta) {
     byPriority: count(open, 'priority'),
     byOrigin: count(recent, 'case_origin'),
     byType: count(recent, 'type'),
+    awaiting:awaiting.slice(0,50), awaitingCount:awaiting.length, firstReplySample:frt.length,
+    unassigned:open.filter(c=>!c.owner_id).length, firstLate:awaiting.filter(c=>c.late).length,
     medianFirstResponseH: median(frt),
     medianResolutionH: median(ttr),
     slaMetPct: resolved30.length ? Math.round((metSla / resolved30.length) * 1000) / 10 : null,

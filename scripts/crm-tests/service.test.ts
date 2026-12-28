@@ -54,13 +54,13 @@ test('caseStamps: create, priority change, first response, resolve, reopen', () 
   eq(s2.sla_due_at, slaDue(created, 'Urgent').toISOString());
   const t = new Date('2026-10-12T06:00:00Z');
   const s3 = caseStamps(before, { ...before, status: 'In progress' }, created, DEFAULT_SLA, t);
-  eq(s3.first_response_at, t.toISOString());
+  ok(!('first_response_at' in s3));
   const s4 = caseStamps({ ...before, status: 'In progress', first_response_at: t.toISOString() }, { ...before, status: 'Resolved', first_response_at: t.toISOString() }, created, DEFAULT_SLA, t);
   eq(s4.resolved_at, t.toISOString());
   ok(!('first_response_at' in s4));
   const s5 = caseStamps({ ...before, status: 'Resolved', resolved_at: t.toISOString() }, { ...before, status: 'Open', resolved_at: t.toISOString() }, created, DEFAULT_SLA, t);
   eq(s5.resolved_at, null);
-  // resolved straight from New: first response is stamped too
+  // Resolution alone is not evidence that a reply was sent.
   const s6 = caseStamps(before, { ...before, status: 'Closed' }, created, DEFAULT_SLA, t);
-  eq([s6.resolved_at, s6.first_response_at], [t.toISOString(), t.toISOString()]);
+  eq(s6.resolved_at,t.toISOString()); ok(!('first_response_at' in s6));
 });

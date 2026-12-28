@@ -21,10 +21,16 @@ export default function AdminPage() {
 
   const [log, setLog] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
 
+  function askReason(action:string) {
+    const reason = window.prompt(action + '\nGive a reason for the audit log (8 to 300 characters).')?.trim();
+    if (!reason || reason.length<8 || reason.length>300) {setLog({type:'warning',message:'Cancelled. Enter a reason of 8 to 300 characters.'}); return null;}
+    return reason;
+  }
   const handleNewsFetch = async () => {
+    const reason = askReason('Run a live news refresh?'); if (!reason) return;
     setNewsLoading(true);
     setLog(null);
-    const result = await triggerNewsFetch();
+    const result = await triggerNewsFetch(reason);
     if (result.success) {
       const saved = result.data?.details?.saved;
       const status = result.data?.status;
@@ -40,9 +46,10 @@ export default function AdminPage() {
   };
 
   const handleCaseGen = async () => {
+    const reason = askReason('Generate live daily content?'); if (!reason) return;
     setCaseLoading(true);
     setLog(null);
-    const result = await triggerCaseGeneration();
+    const result = await triggerCaseGeneration(reason);
     if (result.success) {
       setLog({ type: 'success', message: `Content generated! ${result.data.message || 'Success'}` });
     } else {
@@ -52,10 +59,14 @@ export default function AdminPage() {
   };
 
   const handleGrant = async () => {
+    const reason = askReason('Change '+grantEmail.trim()+' to '+grantTier+(grantTier==='free'?' and remove paid access':grantDuration==='permanent'?' permanently':' for '+grantDuration+' days')+'?');
+    if (!reason) return;
+    const confirmEmail = window.prompt('Type the exact account email to confirm.');
+    if (!confirmEmail || confirmEmail.trim()!==grantEmail.trim()) return;
     setGrantLoading(true);
     setLog(null);
     const days = grantTier === 'free' || grantDuration === 'permanent' ? null : parseInt(grantDuration, 10);
-    const result = await grantMembership({ email: grantEmail.trim(), tier: grantTier, days });
+    const result = await grantMembership({ email: grantEmail.trim(), tier: grantTier, days, reason, confirmEmail });
     if (result.success && result.data) {
       const exp = result.data.expires_at ? new Date(result.data.expires_at).toLocaleDateString() : 'no expiry';
       setLog({ type: 'success', message: `${result.data.email} is now ${String(result.data.tier).toUpperCase()} · ${exp}.` });
@@ -68,7 +79,13 @@ export default function AdminPage() {
   const handleDelete = async () => {
     setDeleteLoading(true);
     setLog(null);
-    const result = await deleteUserByIdentifier({ identifier: deleteId.trim() });
+    const check = await deleteUserByIdentifier({identifier:deleteId.trim()});
+    if (!check.preview) { setDeleteLoading(false); setLog({type:'error',message:check.error || 'Preview failed.'}); return; }
+    const p = check.preview;
+    const reason = askReason('Permanent deletion of '+p.email+' affects '+p.attempts+' attempts and '+p.payments+' payment records. The login and related data may be lost permanently.');
+    const confirmation = reason && window.prompt('Type DELETE '+p.email+' to confirm permanent deletion.');
+    if (!reason || !confirmation) {setDeleteLoading(false);return;}
+    const result = await deleteUserByIdentifier({identifier:deleteId.trim(),confirmedId:p.id,reason,confirmation});
     if (result.success && result.data) {
       setLog({
         type: 'success',
@@ -214,7 +231,7 @@ export default function AdminPage() {
             disabled={deleteLoading || !deleteId.trim() || deleteConfirm !== 'DELETE'}
             className="h-10 bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {deleteLoading ? 'Deleting…' : 'Delete'}
+            {deleteLoading ? 'Checking…' : 'Review deletion'}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground mt-3">

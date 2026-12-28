@@ -598,7 +598,7 @@ export default function DailyEmailClient() {
       {/* ── upgrade emails ─────────────────────────────────────────────── */}
       <Card
         title="Upgrade emails"
-        sub="Written from each person’s own numbers and held here. Nothing in this section sends on a schedule: a draft goes out only when you press Send on it. India accounts only. Nobody is drafted twice inside 30 days."
+        sub="Drafts expire after 24 hours. Manual mode permits test previews only. Live approval rechecks consent, the current offer, recent mail and open support cases."
       >
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={busy} onClick={doScan} className="rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted/40 disabled:opacity-50">
@@ -651,7 +651,7 @@ export default function DailyEmailClient() {
                 {armAll ? (
                   <span className="flex items-center gap-2 text-xs">
                     <span className="text-red-700">Send all {drafts.length} to real people?</span>
-                    <button type="button" disabled={busy} onClick={() => doDecide(drafts.map((d) => d.id).slice(0, 100), true)} className="rounded-md bg-red-700 px-2.5 py-1 font-medium text-white disabled:opacity-50">
+                    <button type="button" disabled={busy || !live} onClick={() => doDecide(drafts.map((d) => d.id).slice(0, 100), true)} className="rounded-md bg-red-700 px-2.5 py-1 font-medium text-white disabled:opacity-50">
                       Yes, send
                     </button>
                     <button type="button" onClick={() => setArmAll(false)} className="rounded-md border border-border px-2.5 py-1 font-medium">
@@ -659,7 +659,7 @@ export default function DailyEmailClient() {
                     </button>
                   </span>
                 ) : (
-                  <button type="button" disabled={busy} onClick={() => setArmAll(true)} className="text-xs font-medium text-navy underline underline-offset-2 disabled:opacity-50">
+                  <button type="button" disabled={busy || !live} onClick={() => setArmAll(true)} className="text-xs font-medium text-navy underline underline-offset-2 disabled:opacity-50">
                     Send all
                   </button>
                 )}
@@ -683,7 +683,7 @@ export default function DailyEmailClient() {
                       <button type="button" disabled={busy} onClick={() => doTest(d.id)} className="rounded-md border border-border px-2.5 py-1 hover:bg-muted/40 disabled:opacity-50">
                         Send a copy to me
                       </button>
-                      <button type="button" disabled={busy} onClick={() => doDecide([d.id], true)} className="rounded-md bg-navy px-2.5 py-1 text-white hover:opacity-90 disabled:opacity-50">
+                      <button type="button" disabled={busy || !live} onClick={() => doDecide([d.id], true)} className="rounded-md bg-navy px-2.5 py-1 text-white hover:opacity-90 disabled:opacity-50">
                         Send
                       </button>
                       <button type="button" disabled={busy} onClick={() => doDecide([d.id], false)} className="rounded-md border border-border px-2.5 py-1 text-red-700 hover:bg-red-50 disabled:opacity-50">

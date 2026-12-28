@@ -9,6 +9,8 @@ import type { SlaPolicy } from '@/lib/crm/sla';
 import { Bars, Button, Card, Field, Stat, fmtDate, inp } from './ui';
 
 interface Dash {
+  awaiting:Array<{id:string;number:string;due:string;owner:string|null;late:boolean}>;
+  firstReplySample:number; awaitingCount:number; firstLate:number; unassigned:number;
   total: number; open: number; overdueCount: number; dueSoon: number; resolved30: number;
   overdue: Array<{ id: string; name: string; number: string; priority: string; due: string; owner: string | null }>;
   byStatus: Record<string, number>; byPriority: Record<string, number>; byOrigin: Record<string, number>; byType: Record<string, number>;
@@ -38,7 +40,7 @@ export default function ServiceConsole({ dash, sla, settings, surveys, names, ca
         <Stat label="Open cases" value={dash.open} />
         <Stat label="Past SLA" value={dash.overdueCount} tone={dash.overdueCount ? 'bad' : 'good'} />
         <Stat label="Due in 4 h" value={dash.dueSoon} tone={dash.dueSoon ? 'warn' : undefined} />
-        <Stat label="First response (median, 30 d)" value={h(dash.medianFirstResponseH)} />
+        <Stat label={'First reply, 30 days ('+dash.firstReplySample+' sent)'} value={h(dash.medianFirstResponseH)} />
         <Stat label="Resolution (median, 30 d)" value={h(dash.medianResolutionH)} />
         <Stat label="Resolved within SLA" value={dash.slaMetPct === null ? '—' : `${dash.slaMetPct}%`} hint={`${dash.resolved30} resolved in 30 days`} />
         <Stat label="CSAT" value={dash.csat.score === null ? '—' : `${dash.csat.score}%`} hint={`${dash.csat.responses} answers`} />
@@ -63,6 +65,15 @@ export default function ServiceConsole({ dash, sla, settings, surveys, names, ca
         <Card title="Where cases come from (30 d)"><Bars data={toBars(dash.byOrigin)} /></Card>
         <Card title="What they are about (30 d)"><Bars data={toBars(dash.byType)} /></Card>
       </div>
+      <Card title={'Awaiting a recorded reply ('+dash.awaitingCount+')'}>
+        <p className="text-small text-muted-foreground">{dash.firstLate} past the reply deadline. {dash.unassigned} open cases without an owner. Only sent service replies count. Check for replies outside MECE before following up.</p>
+        <ul className="mt-3 divide-y divide-border">{dash.awaiting.map(c=><li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-small">
+          <a className="font-semibold text-primary hover:underline" href={'/crm/m/cases/'+c.id}>{c.number}</a>
+          <span>{c.owner ? 'Assigned' : 'Unassigned'}</span>
+          <span className={c.late?'font-medium text-viz-critical':''}>{c.late?'Overdue since ':'Reply by '}{new Date(c.due).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})} IST</span>
+        </li>)}</ul>
+      </Card>
+
       <Card title={`Past SLA (${dash.overdueCount})`}>
         {dash.overdue.length ? (
           <table className="w-full text-sm"><tbody>{dash.overdue.map((c) => (

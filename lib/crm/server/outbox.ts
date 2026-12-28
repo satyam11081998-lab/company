@@ -25,7 +25,8 @@ import { RECORD_COLS, audit, normalizeRecord } from './db';
 import { loadMembers } from './members';
 import { accessTo } from './records';
 import type { Meta } from './meta';
-import { isBlocked } from './blocklist';
+import { blocklistHash } from './blocklist';
+import { marketingHold, draftExpired } from '@/lib/lifecycle/delivery-policy';
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mece.in').replace(/\/$/, '');
 const DEFAULT_DAILY_CAP = 300;
@@ -80,16 +81,10 @@ function emailOf(meta: Meta, rec: CrmRecord): string | null {
 
 /** Why this person must not get this email right now, or null. */
 export async function suppressionReason(svc: SupabaseClient, rec: CrmRecord | null, email: string, category: 'marketing' | 'service'): Promise<string | null> {
-  if (await isBlocked(svc, email)) return 'erased (privacy request)';
-  if (rec?.locked?.kind === 'dpdp_restricted') return 'processing restricted (privacy request)';
-  if (category === 'service') return null; // replies to a support case are not marketing
-  if (rec?.data.email_opt_out === true) return 'opted out of email';
-  if (rec?.data.consent_marketing === 'Withdrawn' || rec?.data.consent_marketing === 'withdrawn') return 'marketing consent withdrawn';
-  if (rec?.mece_user_id) {
-    const { data } = await svc.from('users').select('marketing_opt_out').eq('id', rec.mece_user_id).maybeSingle();
-    if ((data as { marketing_opt_out?: boolean } | null)?.marketing_opt_out) return 'unsubscribed from MECE emails';
-  }
-  return null;
+  if (category === 'marketing') return marketingHold(svc,email,{recordId:rec?.id, userId:rec?.mece_user_id});
+  if (!rec || rec.module !== 'cases' || String(rec.data.reporter_email || '').trim().toLowerCase() !== email.trim().toLowerCase() || rec.locked?.kind === 'dpdp_restricted') return 'A service reply needs an accessible support case';
+  const check = await svc.from('crm_blocklist').select('email_hash').eq('email_hash',blocklistHash(email)).maybeSingle();
+  return check.error || check.data ? 'Blocked or unavailable' : null;
 }
 
 function valuesFor(ctx: CrmContext | null, meta: Meta, rec: CrmRecord, ownerName: string): Record<string, unknown> {
@@ -141,7 +136,7 @@ export async function queueEmails(ctx: CrmContext | null, meta: Meta, input: Que
   const svc = createServiceClient();
   const members = await loadMembers();
   const res: QueueResult = { queued: 0, suppressed: 0, noEmail: 0, duplicate: 0, sent: 0, ids: [] };
-  const category = input.template.category === 'service' ? 'service' : 'marketing';
+  const category = input.template.category === 'service' && input.module === 'cases' && input.source === 'manual' && ids.length === 1 ? 'service' : 'marketing';
   const sendNow = !!input.sendNow && input.source === 'manual' && ids.length === 1 && !!ctx && canSetup(ctx, 'approve_outbox');
 
   for (let i = 0; i < ids.length; i += 200) {
@@ -186,6 +181,14 @@ export async function decide(ctx: CrmContext, ids: string[], approve: boolean, r
   const list = ids.filter(isUuid).slice(0, 500);
   if (!list.length) return { changed: 0, sent: 0 };
   const svc = createServiceClient();
+  if (approve) {
+    const pending = await svc.from('crm_outbox').select('category,source_id,created_at').eq('status','pending').in('id',list);
+    if (pending.error) throw new CrmUserError('Cannot verify draft eligibility.');
+    if (pending.data?.some(r => r.category === 'marketing' && draftExpired(r.created_at))) throw new CrmUserError('Expired draft. Generate a fresh preview.');
+    if (pending.data?.some(r => r.source_id?.startsWith('lifecycle:upgrade:'))) throw new CrmUserError('Review upgrade drafts in Daily email so current eligibility can be checked.');
+    if (pending.data?.some(r => r.category === 'marketing') && (await (await import('@/lib/lifecycle/settings')).readLifecycleSettings()).mode !== 'auto')
+      throw new CrmUserError('Marketing approvals are disabled in Manual and Off modes.');
+  }
   const { data, error } = await svc.from('crm_outbox')
     .update({ status: approve ? 'approved' : 'rejected', decided_by: ctx.userId, decided_at: new Date().toISOString(), status_reason: approve ? null : reason.slice(0, 200) || 'rejected' })
     .in('id', list).eq('status', 'pending').select('id');
@@ -217,11 +220,16 @@ export async function sendApproved(svc: SupabaseClient, actorId: string | null, 
     if (budget <= 0) { out.deferred++; continue; }
     // atomic claim: only one sender wins a row
     const { data: claimed } = await svc.from('crm_outbox').update({ status: 'sending' }).eq('id', row.id).eq('status', 'approved')
-      .select('id, record_id, to_email, subject, html, text_body, category, campaign_id').maybeSingle();
-    const m = claimed as { id: string; record_id: string | null; to_email: string; subject: string; html: string; text_body: string | null; category: 'marketing' | 'service'; campaign_id: string | null } | null;
+      .select('id, record_id, to_email, subject, html, text_body, category, campaign_id, source, source_id, created_at').maybeSingle();
+    const m = claimed as { id: string; record_id: string | null; to_email: string; subject: string; html: string; text_body: string | null; category: 'marketing' | 'service'; campaign_id: string | null; created_at:string; source_id:string|null; source:string } | null;
     if (!m) continue;
-    const rec = m.record_id ? normalizeRecord(((await svc.from('crm_records').select(RECORD_COLS).eq('id', m.record_id).maybeSingle()).data ?? { id: m.record_id, data: {} }) as Record<string, unknown>) : null;
-    const reason = await suppressionReason(svc, rec, m.to_email, m.category);
+    const loaded = m.record_id ? await svc.from('crm_records').select(RECORD_COLS).eq('id',m.record_id).is('deleted_at',null).is('merged_into',null).maybeSingle() : null;
+    const rec = loaded?.data && !loaded.error ? normalizeRecord(loaded.data) : null;
+    const reason = !rec ? 'Contact unavailable'
+      : m.category === 'marketing' && draftExpired(m.created_at) ? 'Draft expired'
+      : m.source_id?.startsWith('lifecycle:upgrade:') ? 'Rebuild in Daily email'
+      : m.category === 'service' && m.source !== 'manual' ? 'Only direct replies can use service delivery'
+      : await suppressionReason(svc,rec,m.to_email,m.category);
     if (reason) {
       await svc.from('crm_outbox').update({ status: 'suppressed', status_reason: `at send time: ${reason}` }).eq('id', m.id);
       out.suppressed++;
@@ -244,8 +252,8 @@ export async function sendApproved(svc: SupabaseClient, actorId: string | null, 
       if (m.record_id) await svc.from('crm_records').update({ last_activity_at: new Date().toISOString() }).eq('id', m.record_id);
       if (m.campaign_id) await memberStatus(svc, m.id, 'Sent');
       // a reply on a support case is its first response
-      if (rec && rec.module === 'cases' && m.category === 'service' && !rec.data.first_response_at) {
-        await svc.rpc('crm_merge_data', { p_rows: [{ id: rec.id, data: { first_response_at: new Date().toISOString() } }] });
+      if (rec && rec.module === 'cases' && m.category === 'service' && !rec.data.first_reply_sent_at && process.env.CRM_EMAIL_SINK !== '1') {
+        await svc.rpc('crm_merge_data', { p_rows: [{ id: rec.id, data: { first_response_at: new Date().toISOString(), first_reply_sent_at: new Date().toISOString() } }] });
       }
     } else {
       out.failed++;

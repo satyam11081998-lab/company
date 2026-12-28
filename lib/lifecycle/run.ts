@@ -32,7 +32,8 @@ import { randomUUID } from 'crypto';
 import { createServiceClient } from '@/lib/supabase/service';
 import { sendBulk, unsubscribeUrl } from '@/lib/email/send';
 import { buildDailyDigest } from '@/lib/email/digest';
-import { clickUrl, openUrl, suppressionReason } from '@/lib/crm/server/outbox';
+import { marketingHold } from './delivery-policy';
+import { clickUrl, openUrl } from '@/lib/crm/server/outbox';
 import { trackLinks } from '@/lib/crm/templates';
 import type { ContentMarket } from '@/lib/market';
 import { marketToday } from '@/lib/market';
@@ -58,22 +59,6 @@ export interface RunOptions {
  */
 const MAX_PER_RUN = 400;
 
-/**
- * How many recipients go into one sendBulk call.
- *
- * sendBulk reports TOTALS, not per-recipient outcomes, so everything inside one
- * call shares one verdict. Below the threshold each recipient gets its own call
- * and therefore its own exact status in the CRM; above it, accuracy is traded
- * for the function budget and a failure is attributed to a block of 20 instead
- * of to every row in the run.
- */
-// Was 60. Each call is one HTTP request, and the mail provider allows about two
-// a second, so 60 single-recipient calls take over half a minute — most of the
-// function budget. Ten keeps exact per-row status where a person is reading
-// every row (tests, the first handful of sends) and batches beyond that.
-const EXACT_ATTRIBUTION_UPTO = 10;
-const BULK_CHUNK = 20;
-
 /** Length of the send window, in the market's own clock. */
 const WINDOW_HOURS = 2;
 
@@ -88,6 +73,7 @@ interface Prepared {
   html: string;
   text?: string;
   unsub: string;
+  userId: string | null;
 }
 
 export interface PrepareRow {
@@ -119,13 +105,7 @@ export async function prepare(
   let suppressed = 0;
 
   for (const r of rows) {
-    // The audience query already honours users.marketing_opt_out. This is the
-    // other list: addresses erased under a privacy request, which live on the
-    // CRM blocklist and must never be written to again. Reusing the CRM's own
-    // function rather than reimplementing the rule, so there is one definition
-    // of "must not email this person" in the codebase. Passing a null record
-    // narrows it to exactly the blocklist check.
-    if (await suppressionReason(db, null, r.to, 'marketing')) {
+    if (await marketingHold(db,r.to,{test:r.user === null,userId:r.user?.id})) {
       suppressed += 1;
       continue;
     }
@@ -151,7 +131,7 @@ export async function prepare(
       html = html.includes('</body>') ? html.replace('</body>', `${pixel}</body>`) : `${html}${pixel}`;
     }
 
-    staged.push({ id, to: r.to, subject: r.subject, html, text, unsub });
+    staged.push({ id, to: r.to, subject: r.subject, html, text, unsub, userId:r.user?.id ?? null });
     inserts.push({
       id,
       record_id: null,
@@ -189,67 +169,31 @@ export async function prepare(
 }
 
 /** Send the prepared messages and close out their outbox rows. */
-async function deliver(msgs: Prepared[], replyTo: string): Promise<{ sent: number; failed: number; error?: string }> {
+async function deliver(msgs: Prepared[], replyTo: string): Promise<{ sent: number; failed: number; suppressed?:number; error?: string }> {
   if (!msgs.length) return { sent: 0, failed: 0 };
   const db = createServiceClient();
-  const size = msgs.length <= EXACT_ATTRIBUTION_UPTO ? 1 : BULK_CHUNK;
-  let sent = 0;
-  let failed = 0;
+  let sent = 0, failed = 0, suppressed = 0;
   let firstError: string | undefined;
-
-  for (let i = 0; i < msgs.length; i += size) {
-    const chunk = msgs.slice(i, i + size);
-    const ids = chunk.map((m) => m.id);
-    let res: { sent: number; failed: number; skipped?: boolean; error?: string };
-    try {
-      res = await sendBulk(
-        chunk.map((m) => ({ to: m.to, subject: m.subject, html: m.html, text: m.text, listUnsubscribe: m.unsub, replyTo: replyTo || undefined })),
-      );
-    } catch (e) {
-      res = { sent: 0, failed: chunk.length, error: String((e as Error)?.message ?? e) };
+  for (const m of msgs) {
+    const hold = await marketingHold(db,m.to,{test:m.userId === null,userId:m.userId});
+    if (hold) {
+      suppressed++;
+      await db.from('crm_outbox').update({status:'suppressed',status_reason:hold}).eq('id',m.id);
+      continue;
     }
-    if (!firstError && res.error) firstError = res.error;
-
-    const anySent = res.sent > 0 && !res.skipped;
-    if (anySent && res.failed === 0) {
-      sent += res.sent;
-      await db.from('crm_outbox').update({ status: 'sent', sent_at: new Date().toISOString() }).in('id', ids);
-    } else if (anySent) {
-      // Partial failure inside one block, with no way to tell which address
-      // failed. Record the shortfall on the rows rather than pretending.
-      sent += res.sent;
-      failed += res.failed;
-      await db
-        .from('crm_outbox')
-        .update({
-          status: 'sent',
-          sent_at: new Date().toISOString(),
-          status_reason: `${res.failed} of ${chunk.length} in this block failed; recipient unknown`.slice(0, 300),
-        })
-        .in('id', ids);
-    } else {
-      failed += chunk.length;
-      await db.from('crm_outbox').update({ status: 'failed', status_reason: (res.error ?? 'send failed').slice(0, 300) }).in('id', ids);
-      // A transport that is unconfigured or refusing the connection will refuse
-      // every remaining block too. Fail the rest now instead of burning the
-      // function budget discovering that one call at a time.
-      if (res.skipped) {
-        const rest = msgs.slice(i + size);
-        if (rest.length) {
-          failed += rest.length;
-          await db
-            .from('crm_outbox')
-            .update({ status: 'failed', status_reason: (res.error ?? 'transport unavailable').slice(0, 300) })
-            .in(
-              'id',
-              rest.map((m) => m.id),
-            );
-        }
-        break;
-      }
+    try {
+      const result = await sendBulk([{to:m.to,subject:m.subject,html:m.html,text:m.text,listUnsubscribe:m.unsub,replyTo:replyTo || undefined}]);
+      if (result.sent !== 1) throw new Error(result.error || 'Provider rejected delivery');
+      sent++;
+      await db.from('crm_outbox').update({status:'sent',sent_at:new Date().toISOString()}).eq('id',m.id);
+    } catch (e) {
+      const reason = String((e as Error)?.message || e).slice(0,300);
+      firstError ||= reason;
+      failed++;
+      await db.from('crm_outbox').update({status:'failed',status_reason:reason}).eq('id',m.id);
     }
   }
-  return { sent, failed, ...(firstError ? { error: firstError } : {}) };
+  return {sent,failed,suppressed,...(firstError ? {error:firstError} : {})};
 }
 
 /** The addresses for a market under the current mode. */
@@ -334,7 +278,7 @@ async function runDigest(market: ContentMarket, s: LifecycleSettings, o: RunOpti
   }
   if (prep.error) return { ...base, audience: aud.kind, recipients: rows.length, subject, error: prep.error };
 
-  const res: { sent: number; failed: number; error?: string } = o.dryRun ? { sent: 0, failed: 0 } : await deliver(prep.msgs, s.replyTo);
+  const res: { sent: number; failed: number; suppressed?:number; error?: string } = o.dryRun ? { sent: 0, failed: 0 } : await deliver(prep.msgs, s.replyTo);
 
   // Only a live run claims the day. A test send must not stop the real one.
   if (!o.dryRun && aud.kind === 'live') {
@@ -360,7 +304,7 @@ async function runDigest(market: ContentMarket, s: LifecycleSettings, o: RunOpti
     sent: res.sent,
     failed: res.failed,
     duplicate: prep.duplicate,
-    suppressed: prep.suppressed,
+    suppressed: prep.suppressed + (res.suppressed ?? 0),
     subject,
     ...(aud.capped ? { capped: aud.capped } : {}),
     ...(res.error ? { error: res.error } : {}),
@@ -429,7 +373,7 @@ async function runNudges(market: ContentMarket, s: LifecycleSettings, o: RunOpti
   }
   if (prep.error) return { ...base, audience: testing ? 'test' : 'live', recipients: rows.length, error: prep.error };
 
-  const res: { sent: number; failed: number; error?: string } = o.dryRun ? { sent: 0, failed: 0 } : await deliver(prep.msgs, s.replyTo);
+  const res: { sent: number; failed: number; suppressed?:number; error?: string } = o.dryRun ? { sent: 0, failed: 0 } : await deliver(prep.msgs, s.replyTo);
 
   if (!o.dryRun && !testing) {
     await writeRun(
@@ -457,7 +401,7 @@ async function runNudges(market: ContentMarket, s: LifecycleSettings, o: RunOpti
     sent: res.sent,
     failed: res.failed,
     duplicate: prep.duplicate,
-    suppressed: prep.suppressed,
+    suppressed: prep.suppressed + (res.suppressed ?? 0),
     ...(all.length > targets.length ? { capped: all.length - targets.length } : {}),
     ...(res.error ? { error: res.error } : {}),
   };

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
-import { autoDeleteRule, autoRunNow, autoSaveRule, autoSetActive, autoTestWebhook } from '@/app/(app)/crm/auto-actions';
+import { previewRule, autoDeleteRule, autoRunNow, autoSaveRule, autoSetActive, autoTestWebhook } from '@/app/(app)/crm/auto-actions';
 import type {
   Action, ApprovalConfig, AssignmentConfig, BlueprintConfig, CadenceConfig, LayoutRuleConfig, MacroConfig, ScoringConfig, Transition, ValidationConfig, WebhookConfig, WorkflowConfig,
 } from '@/lib/crm/automation';
@@ -32,6 +32,8 @@ export default function AutomationAdmin({ tab, rules, refs, overview }: { tab: s
   const [editing, setEditing] = useState<{ kind: string; rule: Rule | null } | null>(null);
   const info = TABS.find((t) => t.key === tab)!;
   const toggle = async (r: Rule) => {
+    if (tab === 'workflow' && !r.active) {setEditing({kind:tab,rule:r});return;}
+    if (!r.active && !confirm('Turn on '+r.name+'?')) return;
     const res = await autoSetActive(r.id, !r.active);
     if (!res.ok) return toast.error(res.error);
     router.refresh();
@@ -171,11 +173,20 @@ function defaults(kind: string, refs: Refs): Record<string, unknown> {
 function Editor({ kind, rule, refs, onClose }: { kind: string; rule: Rule | null; refs: Refs; onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState(rule?.name ?? '');
-  const [active, setActive] = useState(rule?.active ?? true);
+  const [active, setActive] = useState(rule?.active ?? false);
   const [cfg, setCfg] = useState<Record<string, any>>(rule?.config ?? defaults(kind, refs));
   const [busy, setBusy] = useState(false);
   const upd = (p: Record<string, unknown>) => setCfg((c) => ({ ...c, ...p }));
   const save = async (rotateSecret = false) => {
+    if (active) {
+      let scope = String(cfg.module || kind);
+      if (kind === 'workflow') {
+        const preview = await previewRule(cfg);
+        if (!preview.ok) return toast.error(preview.error);
+        scope += '. '+preview.data.matched+' visible records match now, with '+preview.data.overlap+' extra branch matches. Future events and permissions can change this count';
+      }
+      if (!confirm('Activate '+name+' for '+scope+'?')) return;
+    }
     setBusy(true);
     const r = await autoSaveRule(kind, { id: rule?.id ?? null, name, active, config: cfg, rotateSecret });
     setBusy(false);
@@ -202,10 +213,11 @@ function Editor({ kind, rule, refs, onClose }: { kind: string; rule: Rule | null
   return (
     <Modal title={`${rule ? 'Edit' : 'New'} — ${title.replace(/s$/, '')}`} onClose={onClose} wide>
       <div className="space-y-4">
+        {!rule && <p className="text-small text-muted-foreground">New rules start off. Save and review the draft before activating it.</p>}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <Field label="Name"><input className={inp} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
           {kind === 'cadence' ? moduleSelect(['leads', 'contacts', 'deals', 'accounts']) : kind === 'macro' ? moduleSelect() : moduleSelect()}
-          <Field label="Status"><select className={inp} value={active ? '1' : '0'} onChange={(e) => setActive(e.target.value === '1')}><option value="1">On</option><option value="0">Off</option></select></Field>
+          <Field label="Status"><select className={inp} disabled={!rule} value={active ? '1' : '0'} onChange={(e) => setActive(e.target.value === '1')}><option value="1">On</option><option value="0">Off</option></select></Field>
         </div>
         {kind === 'workflow' && <WorkflowForm cfg={cfg as WorkflowConfig} upd={upd} refs={refs} />}
         {kind === 'blueprint' && <BlueprintForm cfg={cfg as BlueprintConfig} upd={upd} refs={refs} />}
@@ -311,7 +323,7 @@ function WorkflowForm({ cfg, upd, refs }: { cfg: WorkflowConfig; upd: (p: Record
       </Card>
       {conds.map((c, i) => (
         <Card key={i} title={`Condition ${i + 1}${i > 0 ? ' (only if earlier conditions did not match)' : ''}`} actions={conds.length > 1 ? <button type="button" aria-label="Remove condition" onClick={() => upd({ conditions: conds.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4 text-muted-foreground" /></button> : null}>
-          <p className="mb-1 text-xs text-muted-foreground">Records matching (empty = all records)</p>
+          <p className="mb-1 text-xs text-muted-foreground">Matching records. Every active branch needs a condition.</p>
           <CriteriaBuilder fields={fields} value={c.criteria} onChange={(v) => setCond(i, { criteria: v })} members={refs.members} allowChangeOps={t.type === 'edit' || t.type === 'create_or_edit' || t.type === 'field_update'} />
           <p className="mb-1 mt-3 text-xs font-medium">Instant actions</p>
           <ActionsEditor module={cfg.module} value={c.actions ?? []} onChange={(a) => setCond(i, { actions: a })} refs={refs} allow={t.type === 'delete' ? ['notify', 'webhook'] : undefined} />

@@ -15,7 +15,8 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
-type State = 'idle' | 'checking' | 'live' | 'cold' | 'down';
+import { newsFreshness } from '../actions';
+import { rollup, dailyState, newsState, type ServiceState as State } from '@/lib/crm/health';
 
 interface Health {
   status?: string;
@@ -57,6 +58,7 @@ export default function AdminStatusPage() {
 
   const checkBackend = useCallback(async (timeoutMs = 12000) => {
     setBackend('checking');
+    setHealth(null);
     setBackendDetail('');
     try {
       const { res, ms } = await timedFetch(`${API_URL}/health`, timeoutMs);
@@ -84,14 +86,16 @@ export default function AdminStatusPage() {
 
   const checkContent = useCallback(async () => {
     setContent('checking');
+    setDaily(null);
     try {
       const { res } = await timedFetch(`${API_URL}/daily/today`, 15000);
       if (!res.ok) {
         setContent('down');
         return;
       }
-      setDaily((await res.json()) as DailyToday);
-      setContent('live');
+      const today = (await res.json()) as DailyToday;
+      setDaily(today);
+      setContent(dailyState(today));
     } catch {
       setContent('down');
     }
@@ -99,15 +103,11 @@ export default function AdminStatusPage() {
 
   const checkHeadlines = useCallback(async () => {
     setHeadlines('checking');
+    setHeadlineCount(null);
     try {
-      const { res } = await timedFetch(`${API_URL}/news/headlines`, 15000);
-      if (!res.ok) {
-        setHeadlines('down');
-        return;
-      }
-      const j = (await res.json()) as { headlines?: unknown[]; count?: number };
-      setHeadlineCount(j.count ?? j.headlines?.length ?? 0);
-      setHeadlines('live');
+      const news = await newsFreshness();
+      setHeadlineCount(news.count);
+      setHeadlines(newsState(news.last));
     } catch {
       setHeadlines('down');
     }
@@ -131,14 +131,7 @@ export default function AdminStatusPage() {
     runAll();
   }, [runAll]);
 
-  const overall: State =
-    backend === 'checking' || content === 'checking' || headlines === 'checking'
-      ? 'checking'
-      : backend === 'down'
-      ? 'down'
-      : backend === 'cold'
-      ? 'cold'
-      : 'live';
+  const overall = rollup(backend,content,headlines);
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -215,12 +208,12 @@ export default function AdminStatusPage() {
       {/* Headlines */}
       <Card className="p-6 border-border bg-card shadow-sm">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold text-foreground">News Pipeline</h2>
+          <h2 className="text-lg font-semibold text-foreground">News refresh</h2>
           <StatePill state={headlines} />
         </div>
         <p className="text-sm text-muted-foreground">
           {headlineCount != null
-            ? `${headlineCount} headline${headlineCount === 1 ? '' : 's'} available right now.`
+            ? `${headlineCount} headline${headlineCount === 1 ? '' : 's'} fetched in the last 24 hours.`
             : 'Could not read headlines.'}
         </p>
       </Card>
@@ -248,6 +241,7 @@ function StatePill({ state, large = false }: { state: State; large?: boolean }) 
     checking: { label: 'Checking…', cls: 'text-muted-foreground', icon: <Loader2 className={`${size} animate-spin`} /> },
     live: { label: 'Live', cls: 'text-green-700 dark:text-green-400', icon: <CheckCircle2 className={size} /> },
     cold: { label: 'Waking', cls: 'text-amber-700 dark:text-amber-400', icon: <AlertTriangle className={size} /> },
+    degraded: { label: 'Degraded', cls: 'text-viz-4', icon: <AlertTriangle className={size} /> },
     down: { label: 'Down', cls: 'text-destructive', icon: <XCircle className={size} /> },
   };
   const m = map[state];
@@ -263,6 +257,7 @@ function bannerClass(state: State): string {
   switch (state) {
     case 'live':
       return 'bg-green-500/10 border-green-500/20';
+    case 'degraded':
     case 'cold':
       return 'bg-amber-500/10 border-amber-500/20';
     case 'down':
@@ -278,6 +273,8 @@ function overallMessage(state: State): string {
       return 'All systems live.';
     case 'cold':
       return 'Backend is waking from sleep (free-tier cold start). Give it ~1 minute, or click “Wake backend”.';
+    case 'degraded':
+      return 'Check the daily schedule and news refresh below. One or more results are incomplete or stale.';
     case 'down':
       return 'Backend is not responding. Check the Render deploy logs.';
     case 'checking':

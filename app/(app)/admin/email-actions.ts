@@ -2,7 +2,10 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { sendBulk, unsubscribeUrl } from '@/lib/email/send';
+import { marketingHold } from '@/lib/lifecycle/delivery-policy';
+import { readLifecycleSettings } from '@/lib/lifecycle/settings';
+import { blocklistHash } from '@/lib/crm/server/blocklist';
+import { sendBulk, unsubscribeUrl, type BulkMessage, type BulkResult } from '@/lib/email/send';
 import { broadcastEmail, emailTagline } from '@/lib/email/templates';
 import { buildDailyDigest, type DigestResult } from '@/lib/email/digest';
 import { contentMarketOf, type ContentMarket } from '@/lib/market';
@@ -20,6 +23,28 @@ async function requireAdmin() {
   if (!user) throw new Error('Unauthorized');
   const { data } = await supabase.from('users').select('is_admin').eq('id', user.id).single();
   if (!(data as Partial<UserRow>)?.is_admin) throw new Error('Forbidden: Admins only');
+  return user.id;
+}
+
+async function broadcastDelivery(messages: BulkMessage[], actor: string): Promise<BulkResult> {
+  const settings = await readLifecycleSettings();
+  if (settings.mode !== 'auto') return {sent:0,failed:messages.length,skipped:true,error:'Live broadcasts require Auto mode. Use Daily email for test previews.'};
+  const svc = createServiceClient();
+  let sent = 0, failed = 0, error = '';
+  for (const msg of messages) {
+    const reason = await marketingHold(svc,msg.to);
+    if (reason) { failed++; error ||= reason; continue; }
+    const key = 'broadcast:' + blocklistHash(msg.to) + ':' + Math.floor((Date.now()+19800000)/86400000);
+    const row = await svc.from('crm_outbox').insert({to_email:msg.to,subject:msg.subject,html:msg.html,
+      source:'manual',category:'marketing',status:'sending',created_by:actor,decided_by:actor,
+      decided_at:new Date().toISOString(),dedupe_key:key}).select('id').single();
+    if (row.error || !row.data) { failed++; error ||= 'Duplicate or unrecorded delivery'; continue; }
+    const result = await sendBulk([msg]).catch(() => ({sent:0,error:'Delivery status unknown'}));
+    if (result.sent) sent++; else { failed++; error ||= result.error || 'Transport failed'; }
+    await svc.from('crm_outbox').update(result.sent ? {status:'sent',sent_at:new Date().toISOString()} :
+      {status:'failed',status_reason:result.error || 'Transport failed'}).eq('id',row.data.id);
+  }
+  return {sent,failed,skipped:sent===0,error};
 }
 
 interface Recipient {
@@ -114,7 +139,7 @@ export async function sendBroadcast(input: {
   // composer's simple heading+body path.
   bodyIsFullHtml?: boolean;
 }): Promise<BroadcastResult> {
-  await requireAdmin();
+  const actor = await requireAdmin();
   const subject = (input.subject || '').trim();
   const heading = (input.heading || input.subject || '').trim();
   const bodyHtml = (input.bodyHtml || '').trim();
@@ -167,7 +192,7 @@ export async function sendBroadcast(input: {
     };
   });
 
-  const result = await sendBulk(messages);
+  const result = await broadcastDelivery(messages,actor);
   if (result.skipped) {
     return { success: false, error: result.error || 'Bulk email not configured (set RESEND_API_KEY).' };
   }
@@ -176,9 +201,8 @@ export async function sendBroadcast(input: {
 
 /* ───────────────────────────────────────────────────────────────────────────
  * Single-recipient send — email ONE specific person, not a whole segment.
- * A deliberate 1:1 admin email, so it is not filtered by marketing_opt_out; it
- * still carries a real unsubscribe link when the address is a known user.
- * ─────────────────────────────────────────────────────────────────────────── */
+ * Single-recipient broadcasts follow the same policy as larger audiences.
+ */
 export async function sendToOne(input: {
   email: string;
   subject: string;
@@ -190,7 +214,7 @@ export async function sendToOne(input: {
   /** Market of the email's practice links, if any — refused if the person is in the other market. */
   contentMarket?: ContentMarket;
 }): Promise<{ success: boolean; error?: string }> {
-  await requireAdmin();
+  const actor = await requireAdmin();
   const email = (input.email || '').trim();
   const subject = (input.subject || '').trim();
   const bodyHtml = (input.bodyHtml || '').trim();
@@ -237,7 +261,7 @@ export async function sendToOne(input: {
         tagline: emailTagline(personMarket ?? contentMarket ?? 'IN'),
       });
 
-  const result = await sendBulk([{ to: email, subject, html, listUnsubscribe: (u as any)?.id ? unsub : undefined }]);
+  const result = await broadcastDelivery([{ to: email, subject, html, listUnsubscribe: (u as any)?.id ? unsub : undefined }],actor);
   if (result.skipped) return { success: false, error: result.error || 'Email not configured (set RESEND_API_KEY or GMAIL_*).' };
   if ((result.failed ?? 0) > 0 || (result.sent ?? 0) === 0) return { success: false, error: 'Send failed — check the address and email config.' };
   return { success: true };

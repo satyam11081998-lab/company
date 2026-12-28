@@ -10,7 +10,7 @@ import { requireCrm, CrmUserError } from '@/lib/crm/server/context';
 import { loadMeta } from '@/lib/crm/server/meta';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import { run, obj, ids, str } from '@/lib/crm/server/action-util';
-import { deleteRule, saveRule, setRuleActive, testWebhook } from '@/lib/crm/server/automation-admin';
+import { previewWorkflow, deleteRule, saveRule, setRuleActive, testWebhook } from '@/lib/crm/server/automation-admin';
 import {
   applyAssignment, decideApproval, enrollCadence, runMacro, runScheduled, runTransition, scoreExplanation, submitManually,
 } from '@/lib/crm/server/automation';
@@ -18,9 +18,12 @@ import { accessTo, loadRecordRaw } from '@/lib/crm/server/records';
 import { allows, can, canSetup } from '@/lib/crm/permissions';
 import { isUuid } from '@/lib/crm/fields';
 
+export async function previewRule(config:unknown) {
+  return run(async()=>previewWorkflow(await requireCrm(),await loadMeta(),config));
+}
 export async function autoSaveRule(kind: string, input: { id?: string | null; name: string; active?: boolean; config: unknown; rotateSecret?: boolean }) {
   return run(async () => saveRule(await requireCrm(), await loadMeta(), str(kind, 40), {
-    id: isUuid(input?.id) ? input.id : null, name: str(input?.name, 120), active: input?.active !== false, config: input?.config, rotateSecret: !!input?.rotateSecret,
+    id: isUuid(input?.id) ? input.id : null, name: str(input?.name, 120), active: input?.active === true, config: input?.config, rotateSecret: !!input?.rotateSecret,
   }));
 }
 export async function autoDeleteRule(kind: string, id: string) {

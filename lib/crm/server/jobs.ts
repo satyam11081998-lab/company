@@ -30,13 +30,16 @@ async function step(out: JobResult, name: string, fn: () => Promise<unknown>) {
 /** Light, frequent work. */
 export async function runTick(svc: SupabaseClient, meta: Meta): Promise<JobResult> {
   const out: JobResult = {};
-  const { stampMissingSla, escalateOverdue } = await import('./service');
+  const { stampMissingSla, escalateOverdue, routeOpenCases } = await import('./service');
   const { sendApproved } = await import('./outbox');
   const { syncNewReports, syncNewUsers } = await import('./sync');
   await step(out, 'newUsers', () => syncNewUsers(svc));
   await step(out, 'newReports', () => syncNewReports(svc));
+  await step(out, 'routed', () => routeOpenCases(svc));
   await step(out, 'slaStamped', () => stampMissingSla(svc));
   await step(out, 'escalated', () => escalateOverdue(svc, meta));
+  const { quarantineExpired } = await import('@/lib/lifecycle/delivery-policy');
+  await step(out, 'expiredMarketing', () => quarantineExpired(svc));
   await step(out, 'emails', () => sendApproved(svc, null, undefined, 25));
   const auto = await import('./automation').catch(() => null);
   if (auto && 'runScheduled' in auto && typeof (auto as { runScheduled?: unknown }).runScheduled === 'function') {

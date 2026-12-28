@@ -21,10 +21,30 @@ async function requireAdmin() {
   if (!(userData as Partial<UserRow>)?.is_admin) {
     throw new Error("Forbidden: Admins only");
   }
+  return user.id;
 }
 
-export async function triggerNewsFetch() {
+export async function newsFreshness() {
   await requireAdmin();
+  const db = createServiceClient();
+  const news = await db.from('news_headlines').select('fetched_at',{count:'exact'})
+    .gte('fetched_at',new Date(Date.now()-86400000).toISOString()).order('fetched_at',{ascending:false}).limit(1);
+  if (news.error) throw new Error('News data unavailable');
+  return {count:news.count || 0,last:news.data?.[0]?.fetched_at || null};
+}
+
+async function recordIntent(actor:string,action:string,reason:string,meta:Record<string,unknown>={}) {
+  if (typeof reason !== 'string' || reason.trim().length<8 || reason.length>300) return false;
+  const entry = await createServiceClient().from('crm_audit').insert({
+    actor_id:actor, actor_kind:'user',action, meta:{...meta,reason:reason.trim()}
+  });
+  return !entry.error;
+}
+
+function exactPattern(value:string) { return value.replace(/[\\%_]/g,'\\$&'); }
+
+export async function triggerNewsFetch(reason:string) {
+  if (!await recordIntent(await requireAdmin(),'request_news_refresh',reason)) return {success:false,error:'Reason or audit unavailable.'};
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
   const cronSecret = process.env.CRON_SECRET || '';
@@ -69,8 +89,11 @@ export async function grantMembership(input: {
   email: string;
   tier: GrantTier;
   days: number | null;
+  reason: string;
+  confirmEmail: string;
 }) {
-  await requireAdmin();
+  const actor = await requireAdmin();
+  if (!input.confirmEmail || input.email.trim() !== input.confirmEmail.trim()) return {success:false,error:'Confirm the exact account.'};
 
   const email = (input.email || '').trim();
   const tier = input.tier;
@@ -88,12 +111,13 @@ export async function grantMembership(input: {
   const { data: target, error: lookupError } = await db
     .from('users')
     .select('id, email, name')
-    .ilike('email', email)
+    .ilike('email', exactPattern(email))
     .maybeSingle();
 
   if (lookupError) return { success: false, error: `Lookup failed: ${lookupError.message}` };
   if (!target) return { success: false, error: `No user found with email "${email}".` };
 
+  if (!await recordIntent(actor,'request_membership_change',input.reason,{target:target.id,tier,days})) return {success:false,error:'Reason or audit unavailable.'};
   const now = new Date();
   const updates =
     tier === 'free'
@@ -129,8 +153,8 @@ export async function grantMembership(input: {
   };
 }
 
-export async function triggerCaseGeneration() {
-  await requireAdmin();
+export async function triggerCaseGeneration(reason:string) {
+  if (!await recordIntent(await requireAdmin(),'request_content_generation',reason)) return {success:false,error:'Reason or audit unavailable.'};
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
   const cronSecret = process.env.CRON_SECRET || '';
@@ -166,7 +190,7 @@ export async function triggerCaseGeneration() {
  * Guards: refuses to delete the caller's own account or another admin.
  * Requires SUPABASE_SERVICE_ROLE_KEY.
  */
-export async function deleteUserByIdentifier(input: { identifier: string }) {
+export async function deleteUserByIdentifier(input: { identifier: string; confirmedId?:string; reason?:string; confirmation?:string }) {
   // Inline admin check so we also capture the caller's id (to block self-delete).
   const authClient = createClient();
   const {
@@ -202,7 +226,7 @@ export async function deleteUserByIdentifier(input: { identifier: string }) {
     const { data, error } = await db
       .from('users')
       .select('id, email, name, linkedin_url, is_admin')
-      .ilike('email', raw)
+      .ilike('email', exactPattern(raw))
       .maybeSingle();
     if (error) return { success: false, error: `Lookup failed: ${error.message}` };
     target = (data as Target | null) ?? null;
@@ -213,10 +237,11 @@ export async function deleteUserByIdentifier(input: { identifier: string }) {
       .replace(/^https?:\/\//i, '')
       .replace(/^www\./i, '')
       .replace(/\/+$/, '');
+    if (!frag || frag.length<3) return {success:false,error:'Enter a complete LinkedIn URL.'};
     const { data, error } = await db
       .from('users')
       .select('id, email, name, linkedin_url, is_admin')
-      .ilike('linkedin_url', `%${frag}%`)
+      .ilike('linkedin_url', '%' + exactPattern(frag) + '%')
       .limit(2);
     if (error) return { success: false, error: `Lookup failed: ${error.message}` };
     const rows = (data as Target[] | null) ?? [];
@@ -237,10 +262,20 @@ export async function deleteUserByIdentifier(input: { identifier: string }) {
     return { success: false, error: 'Refusing to delete an admin account.' };
   }
 
+  if (!input.confirmedId) {
+    const [attempts, payments] = await Promise.all(['attempts','payments'].map(table =>
+      db.from(table).select('id',{head:true,count:'exact'}).eq('user_id',target!.id)));
+    if (attempts.error || payments.error) return {success:false,error:'Impact review failed.'};
+    return {success:false,preview:{id:target.id,email:target.email,attempts:attempts.count,payments:payments.count}};
+  }
+  if (input.confirmedId !== target.id || input.confirmation !== 'DELETE '+target.email)
+    return {success:false,error:'Confirmation did not match. Review the account again.'};
+  if (!await recordIntent(caller.id,'request_user_deletion',input.reason || '',{target:target.id}))
+    return {success:false,error:'Reason or audit unavailable.'};
   const summary = { email: target.email, name: target.name, linkedin_url: target.linkedin_url };
 
   // 1) Delete the profile row — cascades to all child tables.
-  const { error: rowErr } = await db.from('users').delete().eq('id', target.id);
+  const { error: rowErr } = await db.from('users').delete().eq('id', target.id).eq('is_admin',false).select('id').single();
   if (rowErr) return { success: false, error: `Failed to delete profile row: ${rowErr.message}` };
 
   // 2) Delete the auth identity (public.users.id === auth user id; not auto-cascaded).

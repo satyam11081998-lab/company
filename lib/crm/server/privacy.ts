@@ -63,7 +63,7 @@ export async function recordConsent(svc: SupabaseClient, input: ConsentInput) {
   if (!['given', 'withdrawn', 'pending'].includes(input.status)) throw new CrmUserError('Unknown consent status.');
   const rec = input.recordId ? await loadRecordRaw(svc, input.recordId) : null;
   const email = (input.email ?? (rec ? (rec.data.email as string | undefined) : null) ?? null) || null;
-  await svc.from('crm_consents').insert({
+  const consentWrite = await svc.from('crm_consents').insert({
     record_id: rec?.id ?? null,
     email_hash: email ? blocklistHash(email) : null,
     purpose: input.purpose,
@@ -74,6 +74,7 @@ export async function recordConsent(svc: SupabaseClient, input: ConsentInput) {
     evidence: input.evidence ?? {},
     created_by: input.actorId ?? null,
   });
+  if (consentWrite.error) throw new CrmUserError('The consent record could not be saved.');
   if (!rec) return;
   const patch: Record<string, unknown> = {};
   const field = FIELD_OF[input.purpose];

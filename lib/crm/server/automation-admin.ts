@@ -39,6 +39,22 @@ async function knownRefs(svc: SupabaseClient): Promise<NonNullable<ActionContext
   };
 }
 
+export async function previewWorkflow(ctx:CrmContext,meta:Meta,raw:unknown) {
+  need(ctx);
+  const { queryAll } = await import('./records');
+  const workflow = cleanWorkflow(raw,meta,await knownRefs(createServiceClient()));
+  const audience = new Set<string>();
+  let matches=0;
+  for (const branch of workflow.conditions) {
+    if (!branch.criteria?.conditions?.length) throw new CrmUserError('Define an audience in every branch before activation.');
+    const result=await queryAll(ctx,meta,workflow.module,branch.criteria,10000);
+    if (result.truncated) throw new CrmUserError('Too many records for a reliable preview.');
+    matches+=result.rows.length;
+    result.rows.forEach(r=>audience.add(r.id));
+  }
+  return {matched:audience.size,overlap:matches-audience.size};
+}
+
 export async function saveRule(ctx: CrmContext, meta: Meta, kind: string, input: { id?: string | null; name: string; active?: boolean; config: unknown; rotateSecret?: boolean }) {
   need(ctx);
   if (!(AUTOMATION_KINDS as readonly string[]).includes(kind)) throw new CrmUserError('Unknown rule type.');
@@ -79,7 +95,11 @@ export async function saveRule(ctx: CrmContext, meta: Meta, kind: string, input:
   }
   // workflow date-rule scans keep their bookmark
   if (k === 'workflow' && existing?.config?.lastScan) config.lastScan = existing.config.lastScan;
-  const active = input.active !== false;
+  const active = input.active === true;
+  if (active && !existing) throw new CrmUserError('Save as a draft before activation.');
+  if (active && k === 'workflow') {
+    await previewWorkflow(ctx,meta,config);
+  }
   const module = String((config as { module?: string }).module ?? '') || null;
   if (k === 'scoring_rule' && active) {
     let q = svc.from('crm_config').select('id').eq('kind', 'scoring_rule').eq('module', module ?? '').eq('active', true);
@@ -108,6 +128,7 @@ export async function setRuleActive(ctx: CrmContext, id: string, active: boolean
   const { data } = await svc.from('crm_config').select('id, kind, module, name').eq('id', id).in('kind', AUTOMATION_KINDS as unknown as string[]).maybeSingle();
   const row = data as { id: string; kind: string; module: string | null; name: string } | null;
   if (!row) throw new CrmAccessError('Not found.');
+  if (active && row.kind === 'workflow') throw new CrmUserError('Open the rule and review its audience before activation.');
   if (row.kind === 'scoring_rule' && active) {
     const { data: other } = await svc.from('crm_config').select('id').eq('kind', 'scoring_rule').eq('module', row.module ?? '').eq('active', true).neq('id', id).limit(1);
     if (other?.length) throw new CrmUserError('This module already has an active scoring rule.');

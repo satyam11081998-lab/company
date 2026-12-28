@@ -61,7 +61,7 @@ export default function OutboxAdmin({ data, canApprove }: { data: Data; canAppro
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Outbox</h1>
-          <p className="text-sm text-muted-foreground">Every email the CRM sends to a customer waits here until someone approves it. Opt-outs, withdrawn consent and erasure requests are re-checked at the moment of sending.</p>
+          <p className="text-sm text-muted-foreground">Marketing requires Auto mode and verified consent. Drafts expire after 24 hours. Review upgrades in Daily email. Direct support replies stay available.</p>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>Sent today: <b className="text-foreground">{data.sentToday}</b> / {data.dailyCap}</span>

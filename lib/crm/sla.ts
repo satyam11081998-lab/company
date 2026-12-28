@@ -74,7 +74,7 @@ export const isClosedCase = (status: unknown) => typeof status === 'string' && C
 /**
  * System stamps for a case save (pure). Returns only the keys to change.
  *  - create, or priority changed while open → sla_due_at from created time
- *  - status leaves "New" → first_response_at (if not yet set)
+ *  - service delivery only (outside this function) → first_response_at (if not yet set)
  *  - status → Resolved/Closed → resolved_at; reopening clears it
  */
 export function caseStamps(
@@ -90,12 +90,9 @@ export function caseStamps(
   if (open && (!before || priorityChanged || !after.sla_due_at)) {
     out.sla_due_at = slaDue(createdAt, (after.priority as string) ?? 'Medium', policy).toISOString();
   }
-  if (before && before.status === 'New' && after.status !== 'New' && !after.first_response_at) {
-    out.first_response_at = now.toISOString();
-  }
+  // Only the delivery path can stamp a first reply. Escalation is an internal event.
   if (!open && (!before || !isClosedCase(before.status)) && !after.resolved_at) {
     out.resolved_at = now.toISOString();
-    if (!after.first_response_at) out.first_response_at = now.toISOString();
   }
   if (open && before && isClosedCase(before.status)) {
     out.resolved_at = null;
