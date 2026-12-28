@@ -1,4 +1,5 @@
 'use client';
+import { studentError, paymentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import Script from 'next/script';
@@ -68,10 +69,10 @@ export default function DeckPurchase({ skeletonId, slug, layout = 'row' }: { ske
               window.location.reload();
               return;
             } else {
-              setErr(vd.error || 'Payment verification failed.');
+              setErr(paymentError());
             }
           } catch {
-            setErr('Error verifying payment.');
+            setErr(paymentError());
           } finally {
             setBusy(null);
           }
@@ -81,10 +82,10 @@ export default function DeckPurchase({ skeletonId, slug, layout = 'row' }: { ske
         modal: { ondismiss: function () { setBusy(null); } },
       };
       const rzp = new window.Razorpay(options);
-      rzp.on('payment.failed', function (r: any) { setErr(r?.error?.description || 'Payment failed.'); setBusy(null); });
+      rzp.on('payment.failed', function (r: any) { setErr(paymentError()); setBusy(null); });
       rzp.open();
     } catch (e: any) {
-      setErr(e?.message || 'Something went wrong.');
+      setErr(studentError(e, 'Something went wrong.'));
       setBusy(null);
     }
   }

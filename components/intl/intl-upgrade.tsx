@@ -1,4 +1,5 @@
 'use client';
+import { studentError, paymentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import Script from 'next/script';
@@ -109,10 +110,10 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
               await refresh();
               router.push('/dashboard');
             } else {
-              toast.error(verifyData.error || 'Payment verification failed');
+              toast.error(paymentError());
             }
           } catch {
-            toast.error('Error verifying payment.');
+            toast.error(paymentError());
           } finally {
             setLoading(null);
           }
@@ -127,12 +128,12 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
         },
       });
       rzp.on('payment.failed', (response: { error?: { description?: string } }) => {
-        toast.error(`Payment failed: ${response?.error?.description || 'please try another card'}`);
+        toast.error(paymentError());
         setLoading(null);
       });
       rzp.open();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Something went wrong.');
+      toast.error(studentError(err, 'Something went wrong.'));
       setLoading(null);
     }
   };

@@ -31,6 +31,11 @@ async function safeguards(){
   assert.equal(await guard.marketingHold(db,'preview@example.invalid',{test:true}),null);
   mode='off';assert.ok(await guard.marketingHold(db,'preview@example.invalid',{test:true}));
   mode='auto';assert.equal(await check(),null);
+  ledger[0].notice_version='practice-v1';
+  assert.ok(await check());
+  settings.readLifecycleSettings=async()=>({mode,nudgesOn:true});
+  assert.equal(await check({practiceReminder:true,userId:'u'}),null);
+  delete ledger[0].notice_version;
   assert.ok(await guard.marketingHold(db,'user*@example.invalid'));
   ledger.push({...ledger[0],status:'withdrawn'});assert.ok(await check());ledger.pop();
   assert.ok(await check({recordId:'changed'}));assert.ok(await check({userId:'changed'}));

@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -100,7 +101,7 @@ export default function ProfileClient({
       toast.success('New avatar saved.');
       router.refresh();
     } catch (err: any) {
-      toast.error(`Upload failed: ${err?.message ?? 'unknown'}`);
+      toast.error(studentError(err, 'Upload failed. Please try again.'));
     } finally {
       setUploading(false);
     }
@@ -133,7 +134,7 @@ export default function ProfileClient({
       toast.success('Profile updated.');
       router.refresh();
     } catch (err: any) {
-      toast.error(`Save failed: ${err?.message ?? 'unknown'}`);
+      toast.error(studentError(err, 'Save failed. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -156,7 +157,7 @@ export default function ProfileClient({
       if (!res.ok) throw new Error(payload?.error ?? `Failed (HTTP ${res.status})`);
       toast.success('Verification link sent. Check your inbox.');
     } catch (err: any) {
-      toast.error(err?.message ?? 'Could not send verification email');
+      toast.error(studentError(err, 'Could not send verification email'));
     } finally {
       setSendingVerify(false);
     }

@@ -4,8 +4,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { readLifecycleSettings, writeLifecycleSettings, readRun, marketHour, type LifecycleSettings } from '@/lib/lifecycle/settings';
 import { runLifecycle } from '@/lib/lifecycle/run';
-import { nudgeTargets } from '@/lib/lifecycle/recipients';
-import { NUDGE_LABEL, renderNudge } from '@/lib/lifecycle/nudges';
+import { kinds, nudgeTargets } from '@/lib/lifecycle/recipients';
+import { NUDGE_LABEL, renderNudge, sampleNudge } from '@/lib/lifecycle/nudges';
 import { buildDailyDigest } from '@/lib/email/digest';
 import { dnsChecks, structuralChecks, worstVerdict, fromDomain } from '@/lib/lifecycle/deliverability';
 import { approveUpgradeDrafts, markUpgradeSentByHand, draftUpgrades, listUpgradeDrafts, rejectUpgradeDrafts, scanUpgrades, testUpgradeDraft } from '@/lib/lifecycle/upgrade';
@@ -119,7 +119,7 @@ export async function loadInsights(): Promise<{ success: boolean; data?: Lifecyc
     const tally = (list: Awaited<ReturnType<typeof nudgeTargets>>): BucketCount[] => {
       const by = new Map<string, number>();
       for (const t of list) by.set(t.kind, (by.get(t.kind) ?? 0) + 1);
-      return (['abandoned', 'never_started', 'finished'] as const).map((k) => ({ kind: k, label: NUDGE_LABEL[k], count: by.get(k) ?? 0 }));
+      return kinds.map((k) => ({ kind: k, label: NUDGE_LABEL[k], count: by.get(k) ?? 0 }));
     };
 
     const checks = [
@@ -189,12 +189,9 @@ export async function previewNudges(
 ): Promise<{ success: boolean; samples?: Array<{ kind: string; label: string; subject: string; html: string }>; error?: string }> {
   try {
     await requireAdmin();
-    const targets = await nudgeTargets(market);
-    const seen = new Set<string>();
     const samples: Array<{ kind: string; label: string; subject: string; html: string }> = [];
-    for (const t of targets) {
-      if (seen.has(t.kind)) continue;
-      seen.add(t.kind);
+    for(const kind of kinds){
+      const t=sampleNudge(kind,market);
       const m = renderNudge(t, market, '#');
       samples.push({ kind: t.kind, label: NUDGE_LABEL[t.kind], subject: m.subject, html: m.html });
     }

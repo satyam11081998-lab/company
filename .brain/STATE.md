@@ -1,24 +1,24 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 14:50 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 17:21 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/learning-measurement (frontend) / main (backend)
+**Branch:** feat/learner-communications (frontend) / main (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-28 14:50 UTC
+**Last sync:** 2026-12-28 17:21 UTC
 
 ## Last 5 commits — frontend
-- ed9ff48 Separate campus activity and deals, show cost coverage and verify reporting boundaries (Codex, 2026-12-28)
-- 13dd1cb Preview learner journeys with support priority and stable comparison groups (Codex, 2026-12-28)
-- 7fcbe85 Offer an on-demand practice suggestion grounded in scored reviews (Codex, 2026-12-28)
-- 11167e6 Keep in-progress practice suggestion isolated for follow-up (Codex, 2026-12-28)
-- 4faee31 Separate one-time purchases from subscriptions and handle conflicting term evidence (Codex, 2026-12-28)
+- 44201de Add private incident reporting, safe recovery across student flows and collapsible dashboard menus (Codex, 2026-12-28)
+- a686556 Add consent-scoped practice reminders with seven stages, fictional previews and quiet periods (Codex, 2026-12-28)
+- 730c1e4 Add private assumption comparisons, scored-review suggestions and read-only CRM learning, campus and journey reports (satyam11081998-lab, 2026-12-28)
+- 223ffe9 Add zoom, full-screen branch navigation, replay and private image previews to reasoning maps (satyam11081998-lab, 2026-12-28)
+- 96a82b2 Guard marketing delivery, route open support cases and correct CRM response and status reporting (satyam11081998-lab, 2026-12-28)
 
 ## Last 5 commits — backend
+- 7f1f72a Mask API and interview stream failures and send fixed-category Telegram incident alerts (satyam11081998-lab, 2026-12-28)
+- 3eef109 Add live admin switching for conversation and analysis to top models (GPT-5/6/Astra, Claude 5, Gemini 4) (SatyamSK, 2026-12-28)
 - 65e7192 Trace practice reasoning, reconcile quantitative feedback and flag suggested CV metrics (satyam11081998-lab, 2026-12-27)
 - db9b73b Auto-publish up to 4 insights/day without Telegram approval and sharpen AEO prompts (SatyamSK, 2026-12-27)
 - 574c4a5 Ground news and abstract GD briefs with live web reading links, past-present-future timeline, voices, and related topics (SatyamSK, 2026-12-24)
-- 9d9a9f0 Include S-V-B-E-F + Time and 5 mid-GD entry moves in GD brief generator (SatyamSK, 2026-12-24)
-- 25d015a Tighten abstract GD brief prompt for crisp scannable bullets (SatyamSK, 2026-12-24)
 
 ## Open feature branches (not merged into main)
 - (none)

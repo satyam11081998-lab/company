@@ -1,5 +1,6 @@
 'use client';
 
+import { SectionToggle, useSectionMenu } from '@/components/section-menu';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -116,15 +117,16 @@ export default function UsAppShell({
 }) {
   const pathname = usePathname() || '';
   const workspace = pathname.startsWith('/cases/');
+  const menu = useSectionMenu('US');
   return (
     <div className={`${fontClassName} us-scope relative z-[1] min-h-screen bg-background`}>
       <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[6px] focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow">
         Skip to content
       </a>
-      <TopBar />
+      <TopBar menu={!workspace ? <SectionToggle {...menu} intl /> : null} />
       {previewBar}
       <div className="flex">
-        {!workspace && (
+        {!workspace && menu.open && (
           <Suspense fallback={<aside className="hidden w-[248px] shrink-0 lg:block" />}>
             <Sidebar />
           </Suspense>
@@ -145,7 +147,7 @@ export default function UsAppShell({
 
 /* ── Top bar ───────────────────────────────────────────────────────────── */
 
-function TopBar() {
+function TopBar({ menu }: { menu: React.ReactNode }) {
   const { user, tier } = useUser();
   const isGuest = !!user?.is_guest;
   const [searchOpen, setSearchOpen] = useState(false);
@@ -162,6 +164,7 @@ function TopBar() {
           </Link>
         </div>
 
+        {menu}
         <SearchForm className="hidden max-w-md flex-1 md:flex" />
         <div className="flex-1 md:hidden" />
 

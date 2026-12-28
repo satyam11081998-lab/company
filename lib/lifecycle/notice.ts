@@ -1,0 +1,1 @@
+export const reminderNotice='Email me about my practice, including unfinished cases, review suggestions and plan access reminders. At most one reminder every seven days. I can unsubscribe at any time.';

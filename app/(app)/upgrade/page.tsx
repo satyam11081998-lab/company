@@ -1,4 +1,5 @@
 "use client";
+import { studentError, paymentError } from '@/lib/user-errors';
 
 import React, { useState } from "react";
 import Script from "next/script";
@@ -109,11 +110,11 @@ export default function UpgradePage() {
               await refresh(); // refresh user context to get updated subscription_tier
               router.push("/dashboard");
             } else {
-              toast.error(verifyData.error || "Payment verification failed");
+              toast.error(paymentError());
             }
           } catch (err: any) {
             console.error(err);
-            toast.error("Error verifying payment.");
+            toast.error(paymentError());
           } finally {
             setLoading(null);
           }
@@ -135,13 +136,13 @@ export default function UpgradePage() {
 
       const rzp = new window.Razorpay(options);
       rzp.on("payment.failed", function (response: any) {
-        toast.error(`Payment failed: ${response.error.description}`);
+        toast.error(paymentError());
         setLoading(null);
       });
       rzp.open();
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || "Something went wrong.");
+      toast.error(studentError(err, "Something went wrong."));
       setLoading(null);
     }
   };
@@ -479,7 +480,7 @@ function CouponBox({
       setOpen(false);
       setCode("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not validate the coupon.");
+      toast.error(studentError(e, "Could not validate the coupon."));
     } finally {
       setChecking(false);
     }

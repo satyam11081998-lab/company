@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -32,7 +33,7 @@ export default function ForgotPasswordPage() {
     });
     setIsLoading(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(studentError(error));
       return;
     }
     setIsSent(true);

@@ -13,6 +13,14 @@
       "schedule": "15 5 * * *"
     },
     {
+      "path": "/api/cron/daily-email?market=IN",
+      "schedule": "30 16 * * *"
+    },
+    {
+      "path": "/api/cron/daily-email?market=US",
+      "schedule": "0 2 * * *"
+    },
+    {
       "path": "/api/cron/crm",
       "schedule": "0 1 * * *"
     }

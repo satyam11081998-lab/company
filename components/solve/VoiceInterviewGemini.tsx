@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * Real-time voice interviewer over Gemini Live — same overlay UX as the OpenAI
@@ -550,7 +551,7 @@ export default function VoiceInterviewGemini({
           }
         };
 
-        ws.onerror = (e) => { console.log('[gemini] ws error', e); if (!cancelled) { setError('Voice connection error.'); setPhase('error'); } };
+        ws.onerror = (e) => { console.log('[gemini] ws error', e); if (!cancelled) { setError(studentError(e, 'Voice disconnected. You can continue typing.')); setPhase('error'); } };
         ws.onclose = (evt) => {
           console.log('[gemini] ws closed', evt.code, evt.reason);
           if (cancelled || closedRef.current) return;
@@ -571,12 +572,12 @@ export default function VoiceInterviewGemini({
             setSessionKey((k) => k + 1);
             return;
           }
-          if (evt.reason && evt.code !== 1000) setError(evt.reason);
+          if (evt.reason && evt.code !== 1000) setError(studentError(evt.reason));
           setReconnecting(false);
           setPhase('closed');
         };
       } catch (e: any) {
-        if (!cancelled) { setError(e?.message || 'Could not start the voice session.'); setPhase('error'); }
+        if (!cancelled) { setError(studentError(e, 'Could not start the voice session.')); setPhase('error'); }
       }
     })();
 

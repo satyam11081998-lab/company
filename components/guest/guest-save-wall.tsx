@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -152,7 +153,7 @@ export default function GuestSaveWall({
       console.error('[guest] linkIdentity failed:', provider, linkErr.status, linkErr.message, linkErr);
       const m = (linkErr.message || '').toLowerCase();
       if (m.includes('manual linking') || m.includes('linking is disabled')) {
-        setError('Account linking is not enabled yet. (Supabase: turn on Manual linking.) Use email below.');
+        setError(studentError(linkErr, 'Could not connect this account. Try email instead.'));
       } else if (m.includes('already')) {
         // Same as the email path: the work is claimed onto the account they log
         // in to (GuestClaimBridge + /api/guest/claim), so do not warn about loss.
@@ -160,7 +161,7 @@ export default function GuestSaveWall({
       } else if (m.includes('provider') && (m.includes('not enabled') || m.includes('disabled'))) {
         setError(`${label} sign-in is not enabled on this project. Use email below.`);
       } else {
-        setError(`Could not connect ${label} (${linkErr.message || 'unknown error'}). Try email instead.`);
+        setError(studentError(linkErr, 'Could not connect this account. Try email instead.'));
       }
     }
   }

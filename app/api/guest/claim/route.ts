@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
-    return NextResponse.json({ error: 'Server not configured' }, { status: 500 });
+    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
   }
 
   // Verified against Supabase, not decoded locally — an expired or tampered

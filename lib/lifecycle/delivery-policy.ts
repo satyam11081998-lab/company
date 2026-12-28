@@ -11,6 +11,7 @@ export function draftExpired(created: string, now = Date.now()) {
 
 export type DeliveryCheck = {
   test?: boolean;
+  practiceReminder?: boolean;
   recordId?: string | null;
   userId?: string | null;
   created?: string;
@@ -38,7 +39,7 @@ export async function marketingHold(db: SupabaseClient, to: string, check: Deliv
     const [person, ledger, account] = await Promise.all([
       db.from('crm_records').select('id,mece_user_id,data,locked').in('module',['contacts','leads'])
         .is('deleted_at',null).is('merged_into',null).ilike('data->>email',literal(email)).maybeSingle(),
-      db.from('crm_consents').select('record_id,status,created_at').eq('purpose','marketing').eq('email_hash',hash)
+      db.from('crm_consents').select('record_id,status,created_at,notice_version').eq('purpose','marketing').eq('email_hash',hash)
         .order('created_at',{ascending:false}).limit(2),
       db.from('users').select('id,marketing_opt_out,is_guest,is_admin,is_demo').ilike('email',literal(email)).maybeSingle(),
     ]);
@@ -49,6 +50,8 @@ export async function marketingHold(db: SupabaseClient, to: string, check: Deliv
     if (ledger.error || !latest || latest.status !== 'given' || latest.record_id !== rec.id ||
         latest.created_at === ledger.data?.[1]?.created_at || rec.data.consent_marketing !== 'Given' || rec.data.data_basis !== 'Consent')
       return 'Current marketing consent is unverified';
+    if(latest.notice_version==='practice-v1' && !check.practiceReminder)return 'Permission only covers practice reminders';
+    if(check.practiceReminder && (!s.nudgesOn || !check.userId))return 'Practice reminders unavailable';
     const user = account.data;
     if (account.error || (rec.mece_user_id || null) !== (user?.id || null) || (check.userId && check.userId !== user?.id)
         || (user && (user.marketing_opt_out !== false || user.is_guest || user.is_admin || user.is_demo))) return 'Account unavailable or excluded';

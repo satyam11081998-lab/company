@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
@@ -68,7 +69,7 @@ export default function StartCards({ caseId, guesstimateId }: { caseId: string |
       }
       startTransition(() => router.push(to));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not start. Please try again.');
+      toast.error(studentError(err, 'Could not start. Please try again.'));
     } finally {
       setBusy(null);
     }

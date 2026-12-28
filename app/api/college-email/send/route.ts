@@ -74,7 +74,7 @@ export async function POST(req: Request) {
 
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return NextResponse.json(
-        { error: 'Email verification not configured (server is missing SUPABASE_SERVICE_ROLE_KEY).' },
+        { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
       );
     }
@@ -101,7 +101,7 @@ export async function POST(req: Request) {
       .single();
     if (insertErr) {
       return NextResponse.json(
-        { error: `Could not store verification token: ${insertErr.message}` },
+        { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
       );
     }
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
         await admin.from('college_email_verifications').delete().eq('id', insertedRow.id);
       }
       return NextResponse.json(
-        { error: `Email send failed: ${sendRes.error ?? 'transport unavailable'}` },
+        { error: 'Something went wrong. Please try again in a moment.' },
         { status: sendRes.skipped ? 503 : 500 },
       );
     }
@@ -140,7 +140,7 @@ export async function POST(req: Request) {
   } catch (err: any) {
     console.error('college-email/send fatal', err);
     return NextResponse.json(
-      { error: err?.message ?? 'Server error' },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }

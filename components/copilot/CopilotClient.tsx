@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * Prep Copilot v2 — the USER experience, fully isolated.
@@ -76,7 +77,7 @@ export default function CopilotClient() {
     try {
       const { pack: p } = await buildPack(r, company.trim());
       setPack(p); setStep('pack');
-    } catch (e: any) { setError(e?.message || 'Could not build your prep pack.'); }
+    } catch (e: any) { setError(studentError(e, 'Could not build your prep pack.')); }
     finally { setBusy(false); }
   }
 
@@ -88,7 +89,7 @@ export default function CopilotClient() {
       setPack(p); setRunId(run_id); setScenario(sc);
       setMessages([]); setInput(''); setFeedback(null); setSolution('');
       setStep('interview');
-    } catch (e: any) { setError(e?.message || 'Could not start the practice.'); }
+    } catch (e: any) { setError(studentError(e, 'Could not start the practice.')); }
     finally { setBusy(false); }
   }
 
@@ -102,7 +103,7 @@ export default function CopilotClient() {
       const { reply } = await sendPracticeMessage(runId, content);
       setMessages((m) => [...m, { role: 'interviewer', content: reply }]);
     } catch (e: any) {
-      setError(e?.message || 'The interviewer is unavailable right now.');
+      setError(studentError(e, 'The interviewer is unavailable right now.'));
       setMessages((m) => [...m, { role: 'interviewer', content: '(Could not reach the interviewer — try again.)' }]);
     } finally { setSending(false); }
   }
@@ -113,7 +114,7 @@ export default function CopilotClient() {
     try {
       const { feedback: fb, solution_outline } = await submitPractice(runId);
       setFeedback(fb); setSolution(solution_outline || ''); setStep('debrief');
-    } catch (e: any) { setError(e?.message || 'Could not score this practice.'); }
+    } catch (e: any) { setError(studentError(e, 'Could not score this practice.')); }
     finally { setBusy(false); }
   }
 

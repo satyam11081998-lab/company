@@ -1,3 +1,4 @@
+import { studentError } from '@/lib/user-errors';
 /**
  * Browser client for Interview Intelligence (II).
  *
@@ -28,7 +29,7 @@ export class IIError extends Error {
   status: number;
   extra: Record<string, unknown>;
   constructor(status: number, code: string, message: string, extra: Record<string, unknown> = {}) {
-    super(message);
+    super(studentError(message, 'We could not complete that interview step. Please try again.', status));
     this.status = status;
     this.code = code;
     this.extra = extra;

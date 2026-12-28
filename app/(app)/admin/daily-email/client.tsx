@@ -300,7 +300,7 @@ export default function DailyEmailClient() {
       if (!r.success) return setErr(r.error || 'Preview failed.');
       if (!r.samples?.length) return setMsg(`No ${market} users are in a behavioural bucket right now, so there is nothing to preview.`);
       setPreview({
-        title: `${market} behavioural emails`,
+        title: market+' practice reminders (fictional examples)',
         html: r.samples
           .map(
             (s) =>
@@ -512,9 +512,9 @@ export default function DailyEmailClient() {
       {/* ── behavioural ────────────────────────────────────────────────── */}
       <Card
         title="Behavioural emails"
-        sub="One person, one thing they did. Sent plain — no logo, no card borders, one link — because a branded frame around “you left this half-finished” is what puts it in Promotions. Every one asks for a reply."
+        sub="Preview all seven emails with fictional data. Counts are candidates before final delivery checks. One reminder per seven days, with 21 days between repeats of the same kind."
       >
-        <Row label="Send them" hint="Off by default. Preview first, then turn on.">
+        <Row label="Send them" hint="Live reminders require automatic mode and verified consent. Manual mode uses fictional examples.">
           <Toggle on={s.nudgesOn} disabled={busy} onChange={(v) => save({ nudgesOn: v })} />
         </Row>
         <Row label="Max per market per night" hint="A brake, not a target. Freshest behaviour is sent first.">

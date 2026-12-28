@@ -16,8 +16,7 @@ export const maxDuration = 60;
  * even if two pingers fire at once. That is why this is a GET with no body: point
  * any scheduler at it and forget about it.
  *
- * Mode lives in the CRM settings, not here. Until somebody sets it to `auto` in
- * /admin/daily-email, this endpoint only ever mails the test address.
+ * Automatic delivery requires auto mode. The scheduled call is inert in manual mode.
  *
  * Auth: `Authorization: Bearer <CRON_SECRET>` (what Vercel Cron sends) or
  * `x-cron-secret: <CRON_SECRET>`. Fails closed when CRON_SECRET isn't set.

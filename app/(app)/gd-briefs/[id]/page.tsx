@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -96,7 +97,7 @@ export default function BriefDetailPage() {
         }
       } catch (genErr: any) {
         if (mounted) {
-          setError(genErr?.message || 'Could not generate brief');
+          setError(studentError(genErr, 'Could not generate brief'));
           setLoading(false);
         }
       }

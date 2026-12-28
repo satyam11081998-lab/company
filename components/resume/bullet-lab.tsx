@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * CV Pointer Lab. The achievement is evidence. Notes are style preferences only.
@@ -122,7 +123,7 @@ export default function BulletLab({
         setOptions(res.options);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not generate. Please retry.');
+      setError(studentError(e, 'Could not generate. Please retry.'));
     } finally {
       setLoading(false);
     }

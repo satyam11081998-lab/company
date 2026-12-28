@@ -67,7 +67,7 @@ async function check(browser, width) {
       return {insert:body=>builder('insert',body),update:body=>builder('update',body),delete:()=>builder('delete')};
     }});
     const Button=({variant,...props})=>React.createElement('button',{...props,className:'rounded-lg px-4 py-2 text-small font-medium '+(variant?'border border-border':'bg-primary text-primary-foreground')});
-    const mocks={'react':React,'@/lib/supabase/client':{createClient},'@/components/ui/button':{Button},
+    const mocks={'@/lib/user-errors':{studentError:()=> 'Please try again.'},'react':React,'@/lib/supabase/client':{createClient},'@/components/ui/button':{Button},
       'lucide-react': window.LucideReact, 'next/link':'a','@/components/dictation-button':()=>null,
       '@/lib/api':{generatePoints:async()=>({options:[{text:'Coordinated 5 speakers and 30 volunteers',rationale:'I added 30 as an example. Replace this number.',without_examples:'Coordinated 5 speakers and volunteers'}]})}};
 

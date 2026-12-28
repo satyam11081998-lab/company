@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -67,7 +68,7 @@ export default function GuestStartButton({
       // run, CAPTCHA on without a site key). Surface it rather than replacing
       // it with a generic string that sends the next person code-hunting for a
       // dashboard setting.
-      setError(err instanceof Error ? err.message : 'Could not start a practice session.');
+      setError(studentError(err, 'Could not start a practice session.'));
     } finally {
       setWorking(false);
     }

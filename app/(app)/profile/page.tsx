@@ -4,6 +4,7 @@ import { getCachedAuthUser, getCachedUserRow } from '@/lib/supabase/auth-cached'
 import type { CollegeRow } from '@/lib/types-onboarding';
 import type { BadgeRow } from '@/lib/types';
 import ProfileClient from '@/components/profile/profile-client';
+import PracticeReminders from '@/components/profile/practice-reminders';
 import SignOutButton from '@/components/sign-out-button';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,7 @@ export default async function ProfilePage() {
         <div className="mb-4 flex justify-end">
           <SignOutButton variant="standalone" />
         </div>
+        {!authUser.is_anonymous && <PracticeReminders/>}
         <ProfileClient
           user={userRow}
           authEmail={authUser.email ?? ''}

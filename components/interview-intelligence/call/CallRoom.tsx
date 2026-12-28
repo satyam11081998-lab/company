@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * The spoken interview: lobby (mic check, voice) -> live call -> done.
@@ -152,7 +153,7 @@ export default function CallRoom({
       setMics(await listMics());
     } catch (e) {
       setMicReady(false);
-      setMicError((e as Error).message);
+      setMicError(studentError(e, 'Check your microphone permissions and try again.'));
     }
   }, []);
 
@@ -312,7 +313,7 @@ export default function CallRoom({
           created_at: new Date().toISOString() }]),
         onInterviewerTurn: () => undefined,
         onNotice: flash,
-        onError: (message, retry) => setFailure({ message, retry: () => { setFailure(null); retry(); } }),
+        onError: (message, retry) => setFailure({ message: studentError(message), retry: () => { setFailure(null); retry(); } }),
         onEnded: () => finish(),
         onIdle: () => { void breakRef.current('We paused the interview and hung up because we couldn’t hear you for 4 minutes. Nothing is lost — resume when you’re ready.'); },
         newTurnId,
@@ -349,7 +350,7 @@ export default function CallRoom({
       transportRef.current?.stop();
       transportRef.current = null;
       setStage('lobby');
-      setStartError((e as Error).message || 'The call could not start.');
+      setStartError(studentError(e, 'The call could not start.'));
     }
   }
 
@@ -405,7 +406,7 @@ export default function CallRoom({
       const r = await ii.pause(sessionId);
       setProgress(r.session);
     } catch (e) {
-      flash((e as IIError).message);
+      flash(studentError(e));
     }
     if (reason) flash(reason);
   }
@@ -447,7 +448,7 @@ export default function CallRoom({
       await ii.end(sessionId);
       finish();
     } catch (e) {
-      flash((e as IIError).message);
+      flash(studentError(e));
     }
   }
 

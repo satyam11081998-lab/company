@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -77,7 +78,7 @@ function Setup({ me }: { me: IIMe }) {
         await sleep(2000);
       }
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     } finally {
       building.current = false;
     }
@@ -98,7 +99,7 @@ function Setup({ me }: { me: IIMe }) {
     set(doc);
     if (doc.analysis_status !== 'ready') {
       setAnalysing((a) => ({ ...a, [kind]: true }));
-      try { set(await waitForAnalysis(doc.id, set)); } catch (e) { if (latest.current[kind] === doc.id) setError((e as IIError).message); }
+      try { set(await waitForAnalysis(doc.id, set)); } catch (e) { if (latest.current[kind] === doc.id) setError(studentError(e)); }
       finally { if (latest.current[kind] === doc.id) setAnalysing((a) => ({ ...a, [kind]: false })); }
     } else {
       try { set(await ii.document(doc.id)); } catch { /* keep the summary row */ }
@@ -116,7 +117,7 @@ function Setup({ me }: { me: IIMe }) {
     try {
       d = await ii.upload(kind, file);
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
       return;
     } finally {
       setBusy(null);
@@ -132,7 +133,7 @@ function Setup({ me }: { me: IIMe }) {
     if (pasted.trim().length < 200) { setError('Paste the full job description (at least a few paragraphs).'); return; }
     setBusy('jd'); setError(null);
     let d: IIDocument;
-    try { d = await ii.pasteJD(pasted); } catch (e) { setError((e as IIError).message); return; } finally { setBusy(null); }
+    try { d = await ii.pasteJD(pasted); } catch (e) { setError(studentError(e)); return; } finally { setBusy(null); }
     await pickDoc('jd', d);
   }
 
@@ -153,7 +154,7 @@ function Setup({ me }: { me: IIMe }) {
       if (err.code === 'active_limit') {
         setActiveConflict((err.extra.active_sessions as { id: string; role_title: string; status: string }[]) || []);
       }
-      setError(err.message);
+      setError(studentError(err));
     } finally {
       setBusy(null);
     }

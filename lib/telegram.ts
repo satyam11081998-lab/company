@@ -20,7 +20,7 @@ export async function notifyAdmin(message: string): Promise<boolean> {
   // set works for both services.
   const chatId = process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
   if (!token || !chatId) {
-    console.warn('[telegram] not configured — alert dropped:', message.slice(0, 200));
+    console.warn('[telegram] not configured');
     return false;
   }
 
@@ -37,12 +37,12 @@ export async function notifyAdmin(message: string): Promise<boolean> {
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      console.error('[telegram] sendMessage failed:', res.status, await res.text().catch(() => ''));
+      console.error('[telegram] send failed', res.status);
       return false;
     }
-    return true;
-  } catch (err) {
-    console.error('[telegram] sendMessage threw:', err);
+    return (await res.json()).ok === true;
+  } catch {
+    console.error('[telegram] acknowledgement unavailable');
     return false;
   }
 }

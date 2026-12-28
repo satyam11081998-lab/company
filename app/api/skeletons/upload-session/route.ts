@@ -40,6 +40,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ uploadUrl });
   } catch (err: any) {
     console.error('Upload session error:', err);
-    return NextResponse.json({ error: err.message || 'Could not start upload' }, { status: 500 });
+    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
   }
 }

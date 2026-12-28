@@ -40,7 +40,7 @@ export async function GET(request: Request) {
       .limit(200);
     if (error) {
       if (isMissingTable(error)) return NextResponse.json({ briefs: [] });
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
     }
     return NextResponse.json({ briefs: data ?? [] });
   }
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
     .maybeSingle();
   if (error) {
     if (isMissingTable(error)) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
   }
   if (!data) return NextResponse.json({ error: 'Not generated yet' }, { status: 404 });
 

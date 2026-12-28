@@ -38,8 +38,8 @@ import { trackLinks } from '@/lib/crm/templates';
 import type { ContentMarket } from '@/lib/market';
 import { marketToday } from '@/lib/market';
 import { marketHour, readLifecycleSettings, readRun, writeRun, type LifecycleSettings, type RunRecord } from './settings';
-import { nudgeTargets, optedInUsers, type LifecycleUser } from './recipients';
-import { renderNudge } from './nudges';
+import { nudgeTargets, stillRelevant, optedInUsers, type LifecycleUser, type NudgeTarget } from './recipients';
+import { renderNudge, sampleNudge } from './nudges';
 import type { MarketOutcome, LifecycleRunResult } from './types';
 
 export interface RunOptions {
@@ -67,6 +67,7 @@ const TOKEN = /\{\{\s*UNSUBSCRIBE\s*\}\}/g;
 
 /** One prepared message, already recorded in the outbox. */
 interface Prepared {
+  nudge?:NudgeTarget;
   id: string;
   to: string;
   subject: string;
@@ -77,6 +78,7 @@ interface Prepared {
 }
 
 export interface PrepareRow {
+  nudge?:NudgeTarget;
   /** Shown to the reviewer beside a draft; only stored on 'pending' rows. */
   why?: string;
   user: LifecycleUser | null;
@@ -105,7 +107,7 @@ export async function prepare(
   let suppressed = 0;
 
   for (const r of rows) {
-    if (await marketingHold(db,r.to,{test:r.user === null,userId:r.user?.id})) {
+    if (await marketingHold(db,r.to,{test:r.user === null,userId:r.user?.id,practiceReminder:!!r.nudge})) {
       suppressed += 1;
       continue;
     }
@@ -124,14 +126,14 @@ export async function prepare(
     // the body is rewritten too — a click on it is the most important click
     // there is. The List-Unsubscribe HEADER keeps the raw URL, because a mailbox
     // provider has to reach the real endpoint directly.
-    const tracked = trackLinks(html, (i) => clickUrl(id, i));
+    const tracked = r.nudge ? {html,links:[]} : trackLinks(html, (i) => clickUrl(id, i));
     html = tracked.html;
-    if (opts.openPixel) {
+    if (opts.openPixel && !r.nudge) {
       const pixel = `<img src="${openUrl(id)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px"/>`;
       html = html.includes('</body>') ? html.replace('</body>', `${pixel}</body>`) : `${html}${pixel}`;
     }
 
-    staged.push({ id, to: r.to, subject: r.subject, html, text, unsub, userId:r.user?.id ?? null });
+    staged.push({ nudge:r.nudge,id, to: r.to, subject: r.subject, html, text, unsub, userId:r.user?.id ?? null });
     inserts.push({
       id,
       record_id: null,
@@ -157,6 +159,7 @@ export async function prepare(
 
   // ignoreDuplicates → ON CONFLICT DO NOTHING, and RETURNING yields only the
   // rows actually inserted. Anything missing was already queued.
+  if(!inserts.length)return {msgs:[],duplicate:0,suppressed};
   const { data, error } = await db
     .from('crm_outbox')
     .upsert(inserts, { onConflict: 'dedupe_key', ignoreDuplicates: true })
@@ -175,7 +178,12 @@ async function deliver(msgs: Prepared[], replyTo: string): Promise<{ sent: numbe
   let sent = 0, failed = 0, suppressed = 0;
   let firstError: string | undefined;
   for (const m of msgs) {
-    const hold = await marketingHold(db,m.to,{test:m.userId === null,userId:m.userId});
+    let hold = await marketingHold(db,m.to,{test:m.userId === null,userId:m.userId,practiceReminder:!!m.nudge});
+    if(!hold && m.nudge){
+      try{
+        if(!await stillRelevant(m.nudge))hold='Practice activity changed';
+      }catch{hold='Could not verify current practice activity';}
+    }
     if (hold) {
       suppressed++;
       await db.from('crm_outbox').update({status:'suppressed',status_reason:hold}).eq('id',m.id);
@@ -323,7 +331,7 @@ async function runNudges(market: ContentMarket, s: LifecycleSettings, o: RunOpti
   }
 
   const today = marketToday(market);
-  const all = await nudgeTargets(market);
+  const all = s.mode==='manual' ? [sampleNudge('abandoned',market)] : await nudgeTargets(market);
   if (!all.length) return { ...base, skipped: 'nobody is in a behavioural bucket today' };
   const targets = all.slice(0, Math.min(Math.max(0, s.nudgeCap), MAX_PER_RUN));
   if (!targets.length) return { ...base, skipped: 'the cap is set to zero' };
@@ -331,9 +339,7 @@ async function runNudges(market: ContentMarket, s: LifecycleSettings, o: RunOpti
   const testing = s.mode === 'manual';
   if (testing && !s.testEmail) return { ...base, skipped: 'manual mode is on but no test address is set' };
 
-  // In manual mode the test address receives ONE sample — the freshest target's
-  // mail, rendered exactly as that person would get it. One of each kind would
-  // be three emails a night to review, which nobody keeps doing.
+  // Sample mode never copies a real learner's activity to a test mailbox.
   const rows: PrepareRow[] = testing
     ? [
         (() => {
@@ -354,6 +360,7 @@ async function runNudges(market: ContentMarket, s: LifecycleSettings, o: RunOpti
         const mail = renderNudge(t, market, '{{UNSUBSCRIBE}}');
         return {
           user: t.user,
+          nudge:t,
           to: t.user.email,
           subject: mail.subject,
           html: mail.html,
@@ -420,8 +427,14 @@ export async function runLifecycle(o: RunOptions = {}): Promise<LifecycleRunResu
   for (const m of markets) {
     // Sequential on purpose: two markets sending at once through one pooled SMTP
     // connection is how you trip a rate limiter.
-    digests.push(await runDigest(m, s, o));
+    if(s.mode==='manual' && !o.force){
+      const skip={...empty(m),skipped:'Manual mode requires an explicit test'};
+      digests.push(skip);nudges.push(skip);continue;
+    }
+    // A more relevant reminder goes first. The shared rolling hold blocks
+    // the generic digest for anyone who just received one.
     nudges.push(await runNudges(m, s, o));
+    digests.push(await runDigest(m, s, o));
   }
   return { mode: s.mode, digests, nudges };
 }

@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -145,7 +146,7 @@ export default function AbstractGdPage() {
       const data = await res.json();
       setBrief({ topic: data.topic, ...(data.brief as Omit<AbstractBrief, 'topic'>) });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load this brief');
+      setError(studentError(err, 'Could not load this brief'));
     } finally {
       setLoading(false);
     }
@@ -179,7 +180,7 @@ export default function AbstractGdPage() {
         ? prev
         : [{ topic_key: key, topic: data.topic || clean, created_at: new Date().toISOString() }, ...prev]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not generate brief');
+      setError(studentError(err, 'Could not generate brief'));
     } finally {
       setLoading(false);
     }

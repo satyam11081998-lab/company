@@ -39,7 +39,7 @@ export async function POST(req: Request) {
     }
 
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ error: 'Sharing is not configured on this environment.' }, { status: 503 });
+      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 });
     }
 
     const form = await req.formData();
@@ -109,7 +109,7 @@ export async function PUT(req: Request) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ error: 'Sharing is not configured.' }, { status: 503 });
+      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 503 });
     }
 
     const form = await req.formData();

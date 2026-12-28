@@ -24,201 +24,158 @@ export interface LifecycleUser {
   tier: string;
 }
 
-/** The behavioural buckets. One user lands in at most one of them. */
-export type NudgeKind =
-  /** Opened a case, produced turns, never submitted. The biggest bucket, and the only one worth an email. */
-  | 'abandoned'
-  /** Submitted at least one case and hasn't been back. */
-  | 'finished'
-  /** Signed up, never opened a case at all. */
-  | 'never_started';
+import { fetchAll } from '@/lib/crm/server/db';
+import { journeyPaths, type Member } from '@/lib/crm/journeys';
+export const kinds=['renewal','plan_start','abandoned','never_started','finished','returning','habit'] as const;
+export type NudgeKind=typeof kinds[number];
 
 export interface NudgeTarget {
-  user: LifecycleUser;
-  kind: NudgeKind;
-  /** The case they walked away from / last finished, when there is one. */
-  caseId: string | null;
-  caseTitle: string | null;
-  /** Their score on the last submitted case (finished only). */
-  score: number | null;
-  /** Days since the behaviour that put them in this bucket. */
-  daysAgo: number;
+  user:LifecycleUser;
+  kind:NudgeKind;
+  caseId:string|null;
+  caseTitle:string|null;
+  score:null|number;
+  daysAgo:number;
+  peers?:number;
+  event?:string;
 }
 
-const USER_COLS = 'id, email, name, subscription_tier, marketing_opt_out, created_at';
-const USER_FETCH_LIMIT = 5000;
-const ROW_FETCH_LIMIT = 5000;
+const day=86400000;
+type Account=Member & {market:string;email:string;name:string|null};
+type Event={user_id:string;case_id:string;created_at:string;id:string};
+type Task={id:string;title:string;market:string};
+type Recent={to_email:string;source_id:string;sent_at:string};
+export type AudienceRows={peerIds?:ReadonlySet<string>;users:Account[];sessions:Event[];submissions:Event[];tasks:Task[];recent:Recent[]};
 
-/**
- * Every account that may receive marketing email, for one market.
- * `marketing_opt_out` is honoured here and again at send time.
- */
-export async function optedInUsers(market: ContentMarket): Promise<LifecycleUser[]> {
-  const db = createServiceClient();
-  // The limit is explicit because PostgREST caps a response at 1000 rows by
-  // default, and an unbounded select would truncate there without saying so —
-  // which, for an audience query, means quietly not emailing people.
-  let { data, error }: { data: any; error: any } = await db.from('users').select(`${USER_COLS}, market`).limit(USER_FETCH_LIMIT);
-  if (error && /market/i.test(error.message || '')) {
-    // Before migration 0070 there is no users.market: every account is India.
-    ({ data, error } = await db.from('users').select(USER_COLS).limit(USER_FETCH_LIMIT));
-    if (!error && market === 'US') return [];
-  }
-  if (error) throw new Error(error.message);
-  if ((data as any[] | null)?.length === USER_FETCH_LIMIT) {
-    console.warn(`[lifecycle] users fetch hit the ${USER_FETCH_LIMIT}-row limit — move segmentation into SQL before the base grows further.`);
-  }
-  return ((data as any[]) || [])
-    .filter((u) => u?.email && !u.marketing_opt_out)
-    .map((u) => ({
-      id: u.id as string,
-      email: String(u.email).toLowerCase(),
-      name: (u.name as string) ?? null,
-      market: contentMarketOf(u.market),
-      createdAt: (u.created_at as string) ?? null,
-      tier: (u.subscription_tier as string) || 'free',
-    }))
-    .filter((u) => u.market === market);
+// A partial read must never turn an existing learner into a new signup.
+async function complete<T>(query:(opts?:{count:'exact'})=>any) {
+  const result=await fetchAll<T>(opts=>query(opts).order('id'),50000);
+  if(result.truncated || result.total!==result.rows.length)throw Error('Incomplete email audience');
+  return result.rows;
+}
+const userOf=(u:Account):LifecycleUser=>({
+  id:u.id,email:u.email.trim().toLowerCase(),name:u.name,market:contentMarketOf(u.market),
+  tier:u.subscription_tier,createdAt:u.created_at,
+});
+async function accounts(market:ContentMarket) {
+  const db=createServiceClient();
+  const contacts=await complete<{mece_user_id:string}>(o=>db.from('crm_records').select('mece_user_id',o)
+    .eq('module','contacts').is('deleted_at',null).is('merged_into',null)
+    .eq('data->>consent_marketing','Given').eq('data->>data_basis','Consent')
+    .eq('data->>email_opt_out','false').eq('data->>mece_internal','false'));
+  const ids=new Set(contacts.map(c=>c.mece_user_id));
+  if(!ids.size)return [];
+  const accounts=await complete<Account>(o=>db.from('users').select('id,email,name,market,created_at,subscription_tier,subscription_started_at,subscription_expires_at,marketing_opt_out',o)
+    .eq('marketing_opt_out',false).eq('is_guest',false).eq('is_admin',false).eq('is_demo',false));
+  return accounts.filter(u=>ids.has(u.id) && u.email && contentMarketOf(u.market)===market);
+}
+export async function optedInUsers(market:ContentMarket) {
+  return (await accounts(market)).map(userOf);
 }
 
-/** Rows we can read without caring whether a given column exists yet. */
-async function softRows<T>(fn: () => PromiseLike<{ data: any; error: any }>): Promise<T[]> {
-  try {
-    const { data, error } = await fn();
-    if (error) return [];
-    return (data as T[]) || [];
-  } catch {
-    return [];
+export function classify(rows:AudienceRows,market:ContentMarket,now:number,cooldown=21){
+  const tasks=new Map(rows.tasks.filter(t=>contentMarketOf(t.market)===market).map(t=>[t.id,t]));
+  const latest=new Map<string,Event>(),history=new Map<string,Event[]>();
+  const peers=new Map<string,Set<string>>();
+  for(const s of rows.submissions){
+    const t=Date.parse(s.created_at);
+    if(!Number.isFinite(t)||t>now)throw Error('Invalid submission date');
+    const items=history.get(s.user_id)||[];
+    items.push(s);history.set(s.user_id,items);
+    if(now-t<=30*day && rows.peerIds?.has(s.user_id) && tasks.has(s.case_id)){
+      const people=peers.get(s.case_id)||new Set<string>();
+      people.add(s.user_id);peers.set(s.case_id,people);
+    }
   }
+  for(const a of rows.sessions){
+    const prior=latest.get(a.user_id);
+    if(!Number.isFinite(Date.parse(a.created_at)) || Date.parse(a.created_at)>now)throw Error('Invalid session date');
+    if(!prior || Date.parse(a.created_at)>Date.parse(prior.created_at))latest.set(a.user_id,a);
+  }
+  const blocked=new Set<string>(),repeated=new Set<string>();
+  for(const m of rows.recent){
+    const address=m.to_email.trim().toLowerCase();
+    const age=now-Date.parse(m.sent_at);
+    if(!Number.isFinite(age)||age<day || (age<7*day && kinds.some(k=>'lifecycle:'+k===m.source_id)))blocked.add(address);
+    if(age<cooldown*day)repeated.add(address+'|'+m.source_id);
+  }
+  const out:NudgeTarget[]=[];
+  for(const u of rows.users){
+    const user=userOf(u);
+    if(u.marketing_opt_out!==false || user.market!==market || blocked.has(user.email))continue;
+    const sessions=latest.get(u.id);
+    const h=(history.get(u.id)||[]).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+    const last=h[h.length-1];
+    const times=h.map(s=>Date.parse(s.created_at));
+    const active=sessions?Date.parse(sessions.created_at):0;
+    const index=journeyPaths(u,times,active,now).indexOf(true);
+    const kind=kinds[index];
+    if(!kind || repeated.has(user.email+'|lifecycle:'+kind))continue;
+    const event=kind==='abandoned'?sessions:kind==='finished'||kind==='returning'||kind==='habit'?last:null;
+    const task=event && tasks.get(event.case_id);
+    if(kind==='abandoned' && (!task || h.some(s=>s.case_id===task.id && Date.parse(s.created_at)>=active)))continue;
+    const stamp=event?.created_at || (kind==='renewal'?u.subscription_expires_at:kind==='plan_start'?u.subscription_started_at:u.created_at);
+    if(!stamp)continue;
+    // Only public case-level counts, at least ten distinct other submitters. No names or individual scores.
+    const others=task && peers.get(task.id);
+    const count=others?others.size-Number(others.has(u.id)):0;
+    out.push({user,kind,caseId:task?.id||null,caseTitle:task?.title||null,score:null,
+      daysAgo:Math.floor(Math.abs(now-Date.parse(stamp))/day),peers:count>=10?count:undefined,event:event?.id||stamp});
+  }
+  return out.sort((a,b)=>kinds.indexOf(a.kind)-kinds.indexOf(b.kind)||a.daysAgo-b.daysAgo);
 }
 
-const DAY = 86_400_000;
-const days = (iso: string | null | undefined) =>
-  iso ? Math.floor((Date.now() - new Date(iso).getTime()) / DAY) : Number.POSITIVE_INFINITY;
-
-/**
- * Classify a market's users into the three buckets.
- *
- * The windows are chosen so an email is useful rather than annoying:
- *   abandoned     — 1 to 10 days since the unfinished attempt. Earlier than a day
- *                   and they may still be mid-session; later than ten and the
- *                   context is gone.
- *   finished      — 3 to 21 days since their last submit, and nothing since.
- *   never_started — 1 to 14 days since signup, zero attempts.
- *
- * Anyone already emailed for the same bucket inside `cooldownDays` is dropped, so
- * nobody gets the same nudge twice. The cooldown is read from crm_outbox, which
- * is the only record of what actually went out.
- */
-export async function nudgeTargets(market: ContentMarket, cooldownDays = 21): Promise<NudgeTarget[]> {
-  const users = await optedInUsers(market);
-  if (!users.length) return [];
-  const byId = new Map(users.map((u) => [u.id, u]));
-
-  const db = createServiceClient();
-
-  // Live sessions (an attempt row is created when a case is opened) …
-  const attempts = await softRows<{ user_id: string; case_id: string | null; created_at: string }>(() =>
-    db
-      .from('attempts')
-      .select('user_id, case_id, created_at')
-      .gte('created_at', new Date(Date.now() - 45 * DAY).toISOString())
-      .order('created_at', { ascending: false })
-      .limit(ROW_FETCH_LIMIT),
-  );
-  // … and the submits. `case_attempts` is written on submit; `submissions` is the
-  // older record. Either one means "they finished something".
-  const [caseAttempts, submissions] = await Promise.all([
-    softRows<{ user_id: string; case_id: string | null; score: number | null; created_at: string }>(() =>
-      db
-        .from('case_attempts')
-        .select('user_id, case_id, score, created_at')
-        .order('created_at', { ascending: false })
-        .limit(ROW_FETCH_LIMIT),
-    ),
-    softRows<{ user_id: string; created_at: string }>(() =>
-      db.from('submissions').select('user_id, created_at').order('created_at', { ascending: false }).limit(ROW_FETCH_LIMIT),
-    ),
+export async function nudgeTargets(market:ContentMarket,cooldownDays=21):Promise<NudgeTarget[]> {
+  const users=await accounts(market);
+  if(!users.length)return [];
+  const db=createServiceClient();
+  const [sessions,submissions,tasks,recent,learners,external]=await Promise.all([
+    complete<Event>(o=>db.from('attempts').select('id,user_id,case_id,created_at',o).eq('status','active').is('submission_id',null)),
+    complete<Event>(o=>db.from('submissions').select('id,user_id,case_id,created_at',o).not('user_id','is',null)),
+    complete<Task>(o=>db.from('cases').select('id,title,market',o).is('owner_id',null).eq('unlisted',false).eq('is_active',true)),
+    complete<Recent>(o=>db.from('crm_outbox').select('to_email,source_id,sent_at',o).eq('category','marketing')
+      .gte('sent_at',new Date(Date.now()-Math.max(7,cooldownDays)*day).toISOString())),
+    complete<{id:string}>(o=>db.from('users').select('id',o)
+      .eq('is_guest',false).eq('is_admin',false).eq('is_demo',false)),
+    complete<{mece_user_id:string}>(o=>db.from('crm_records').select('mece_user_id',o)
+      .eq('module','contacts').is('deleted_at',null).is('merged_into',null).eq('data->>mece_internal','false')),
   ]);
+  // Count only distinct, synced learners. Staff, test and guest submissions cannot create social proof.
+  const contacts=new Set(external.map(c=>c.mece_user_id));
+  const peerIds=new Set(learners.filter(u=>contacts.has(u.id)).map(u=>u.id));
+  const ids=new Set(users.map(u=>u.id));
+  const active=sessions.filter(a=>ids.has(a.user_id));
+  await lastTurns(active);
+  return classify({users,peerIds,sessions:active,submissions,tasks,recent},market,Date.now(),cooldownDays);
+}
 
-  /** newest-first arrays → first hit per user is their latest */
-  const latestAttempt = new Map<string, { case_id: string | null; created_at: string }>();
-  for (const a of attempts) if (a.user_id && !latestAttempt.has(a.user_id)) latestAttempt.set(a.user_id, a);
-
-  const latestSubmit = new Map<string, { case_id: string | null; score: number | null; created_at: string }>();
-  for (const s of caseAttempts) if (s.user_id && !latestSubmit.has(s.user_id)) latestSubmit.set(s.user_id, s);
-  for (const s of submissions) {
-    if (!s.user_id) continue;
-    const have = latestSubmit.get(s.user_id);
-    if (!have || new Date(s.created_at) > new Date(have.created_at)) {
-      latestSubmit.set(s.user_id, { case_id: null, score: null, created_at: s.created_at });
+// Use the last student action, never the content. A conversation reopened
+// this morning must not receive an abandonment reminder this afternoon.
+async function lastTurns(rows:Event[]){
+  const db=createServiceClient();
+  const byId=new Map(rows.map(r=>[r.id,r]));
+  for(let i=0;i<rows.length;i+=100){
+    const ids=rows.slice(i,i+100).map(r=>r.id);
+    const turns=await complete<{attempt_id:string;created_at:string}>(o=>db.from('attempt_messages')
+      .select('attempt_id,created_at',o).in('attempt_id',ids).eq('role','user'));
+    for(const t of turns){
+      const row=byId.get(t.attempt_id);
+      if(row && Date.parse(t.created_at)>Date.parse(row.created_at))row.created_at=t.created_at;
     }
   }
+}
 
-  // The set of (user, case) pairs that WERE submitted, so an attempt on a case
-  // the user later finished is not "abandoned".
-  const submittedPairs = new Set(caseAttempts.filter((s) => s.case_id).map((s) => `${s.user_id}:${s.case_id}`));
-
-  // Case titles for the ones we are going to mention by name.
-  const wantedCaseIds = [...new Set([...latestAttempt.values(), ...latestSubmit.values()].map((x) => x.case_id).filter(Boolean) as string[])];
-  const titles = new Map<string, string>();
-  for (let i = 0; i < wantedCaseIds.length; i += 200) {
-    const rows = await softRows<{ id: string; title: string }>(() =>
-      db.from('cases').select('id, title').in('id', wantedCaseIds.slice(i, i + 200)),
-    );
-    for (const r of rows) if (r.title) titles.set(r.id, r.title);
-  }
-
-  // Cooldown: who already received each nudge kind recently.
-  const since = new Date(Date.now() - cooldownDays * DAY).toISOString();
-  const recentSends = await softRows<{ to_email: string; source_id: string | null }>(() =>
-    db
-      .from('crm_outbox')
-      .select('to_email, source_id')
-      .gte('created_at', since)
-      .like('source_id', 'lifecycle:%')
-      .limit(ROW_FETCH_LIMIT),
-  );
-  const alreadySent = new Set(recentSends.map((r) => `${r.to_email}|${r.source_id}`));
-
-  const out: NudgeTarget[] = [];
-  for (const u of byId.values()) {
-    const att = latestAttempt.get(u.id);
-    const sub = latestSubmit.get(u.id);
-    const subAge = days(sub?.created_at);
-    const attAge = days(att?.created_at);
-
-    let kind: NudgeKind | null = null;
-    let caseId: string | null = null;
-    let score: number | null = null;
-    let daysAgo = 0;
-
-    if (att && !submittedPairs.has(`${u.id}:${att.case_id}`) && attAge >= 1 && attAge <= 10 && subAge > attAge) {
-      // Started something, never finished it, and hasn't submitted anything since.
-      kind = 'abandoned';
-      caseId = att.case_id;
-      daysAgo = attAge;
-    } else if (sub && subAge >= 3 && subAge <= 21 && attAge >= subAge) {
-      // Finished, nothing since.
-      kind = 'finished';
-      caseId = sub.case_id;
-      score = typeof sub.score === 'number' ? sub.score : null;
-      daysAgo = subAge;
-    } else if (!att && !sub) {
-      const age = days(u.createdAt);
-      if (age >= 1 && age <= 14) {
-        kind = 'never_started';
-        daysAgo = age;
-      }
-    }
-    if (!kind) continue;
-    if (alreadySent.has(`${u.email}|lifecycle:${kind}`)) continue;
-
-    out.push({ user: u, kind, caseId, caseTitle: caseId ? titles.get(caseId) ?? null : null, score, daysAgo });
-  }
-
-  // Freshest behaviour first: a one-day-old abandon is worth far more than a
-  // nine-day-old one, and the cap should spend itself on the good ones.
-  const rank: Record<NudgeKind, number> = { abandoned: 0, never_started: 1, finished: 2 };
-  return out.sort((a, b) => rank[a.kind] - rank[b.kind] || a.daysAgo - b.daysAgo);
+export async function stillRelevant(t:NudgeTarget){
+  const db=createServiceClient(),uid=t.user.id;
+  const [person,sessions,submissions,task]=await Promise.all([
+    db.from('users').select('id,email,name,market,created_at,subscription_tier,subscription_started_at,subscription_expires_at,marketing_opt_out')
+      .eq('id',uid).single(),
+    complete<Event>(o=>db.from('attempts').select('id,user_id,case_id,created_at',o).eq('user_id',uid).eq('status','active').is('submission_id',null)),
+    complete<Event>(o=>db.from('submissions').select('id,user_id,case_id,created_at',o).eq('user_id',uid)),
+    t.caseId ? db.from('cases').select('id,title,market').eq('id',t.caseId).eq('is_active',true).eq('unlisted',false).is('owner_id',null).single() : null,
+  ]);
+  if(person.error || !person.data || task?.error)return false;
+  await lastTurns(sessions);
+  const [f]=classify({users:[person.data],sessions,submissions,tasks:task?.data?[task.data]:[],recent:[]},t.user.market,Date.now());
+  return f?.user.email===t.user.email && f.kind===t.kind && f.event===t.event && f.caseId===t.caseId && f.caseTitle===t.caseTitle;
 }

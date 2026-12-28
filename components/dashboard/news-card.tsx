@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import React from 'react';
 
@@ -77,7 +78,7 @@ export function NewsCard({ u: _u, brief, photo }: NewsCardProps) {
         throw new Error('No case_id in response');
       }
     } catch (err: any) {
-      toast.error(err.message || 'Generation failed');
+      toast.error(studentError(err, 'Generation failed'));
     } finally {
       setLoading(false);
     }

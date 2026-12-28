@@ -93,7 +93,7 @@ export async function POST(
     // "Failed (HTTP 500)".
     console.error('news-to-case fatal', err);
     return NextResponse.json(
-      { error: `route crashed: ${err?.message ?? String(err)}` },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }
@@ -132,7 +132,7 @@ async function runPost(briefId: string | undefined) {
     .maybeSingle();
   if (existingErr) {
     return NextResponse.json(
-      { error: `idempotency lookup failed: ${existingErr.message}` },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }
@@ -172,7 +172,7 @@ async function runPost(briefId: string | undefined) {
     .maybeSingle<NewsRow>();
   if (newsErr) {
     return NextResponse.json(
-      { error: `headline lookup failed: ${newsErr.message}` },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }
@@ -251,7 +251,7 @@ async function runPost(briefId: string | undefined) {
     // shows something actionable instead of a generic "Failed to create case".
     console.error('news-to-case insert failed', { briefId, userId: user.id, err: insertErr });
     return NextResponse.json(
-      { error: `case insert failed: ${insertErr?.message ?? 'unknown'}` },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }

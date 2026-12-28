@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useRef } from 'react';
 import { Camera, Loader2 } from 'lucide-react';
@@ -104,7 +105,7 @@ export default function CameraButton({ onExtractionCompleted, disabled }: Camera
     } catch (err) {
       console.error("OCR error:", err);
       // Surface the backend's friendly reason (e.g. daily image-scan limit reached).
-      toast.error(err instanceof Error ? err.message : "Failed to analyze image. Please try again.");
+      toast.error(studentError(err, "Failed to analyze image. Please try again."));
     } finally {
       setIsProcessing(false);
     }

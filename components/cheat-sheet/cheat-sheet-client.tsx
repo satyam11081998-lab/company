@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 import { useMemo, useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { CheatsheetPointRow } from '@/lib/types';
@@ -94,7 +95,7 @@ export function CheatSheetClient({ ownerName }: { ownerName?: string | null } = 
       setShareUrl(json.url);
       try { await navigator.clipboard?.writeText(json.url); } catch { /* clipboard is optional */ }
     } catch (e: any) {
-      setShareError(e?.message || 'Could not publish the sheet.');
+      setShareError(studentError(e, 'Could not publish the sheet.'));
     } finally {
       setSharing(false);
     }

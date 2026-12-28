@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * InterviewSim — the landing-hero interactive case/guesstimate interview.
@@ -440,7 +441,7 @@ export default function InterviewSim({ today, caseId = null, guesstimateId = nul
       if (!user) { toast.error('Could not start a session — try signing up.'); router.push(signupHref); return; }
       startTransition(() => router.push(`/cases/${rid}`));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not start. Please try again.');
+      toast.error(studentError(e, 'Could not start. Please try again.'));
     } finally {
       setStarting(false);
     }

@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * Talk mode — the full-screen voice interview overlay.
@@ -222,7 +223,7 @@ export default function VoiceInterview({
       // cost the candidate their flow. But do not retry forever either: with the
       // network down, every utterance fails and the loop would burn the session.
       failureStreakRef.current += 1;
-      toast.error(e instanceof Error ? e.message : 'Could not hear that');
+      toast.error(studentError(e, 'Could not hear that'));
       if (failureStreakRef.current >= MAX_FAILURE_STREAK) {
         toast.message('Switching back to chat', {
           description: 'Voice input keeps failing. Your session is saved — carry on typing.',
@@ -403,7 +404,7 @@ export default function VoiceInterview({
           if (!degradedRef.current) {
             degradedRef.current = true;
             setDegraded(true);
-            toast.message('Voice output unavailable', { description: msg });
+            toast.message('Voice output unavailable', { description: studentError(msg, 'You can read the reply on screen and continue in chat.') });
           }
         },
       });

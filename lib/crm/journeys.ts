@@ -21,8 +21,27 @@ const journeys=[
   ['First attempt','Signed up 24 to 48 hours ago without a submission','Start a short guided case','First submission within 48 hours'],
   ['Second practice day','First and only submission 1 to 7 days ago','Practise the same skill on a new question','Second practice day within 7 days of the first'],
   ['Return to practice','Last submission 14 to 30 days ago','Revisit a previous approach','New submission within 7 days'],
-  ['Plan discovery','Free account with repeat practice on distinct days in the past week','Review relevant plan features','First paid plan within 7 days'],
+  ['Practice habit','Free account with repeat practice on distinct days in the past week','Suggest a different topic','Practice on a third day within 7 days'],
 ] as const;
+
+export function journeyPaths(u:Member,h:number[],latest:number,now:number) {
+    const age=(now-Date.parse(u.created_at))/day;
+    const start=(now-Date.parse(u.subscription_started_at||''))/day;
+    const remaining=(Date.parse(u.subscription_expires_at||'')-now)/day;
+    const paid=['pro','lite'].includes(u.subscription_tier) && remaining>0;
+    const free=u.subscription_tier==='free';
+    const last=h[h.length-1]||0;
+    const idle=(now-last)/day;
+    const paused=(now-latest)/day;
+    const dates=new Set(h.filter(t=>t>=now-7*day).map(t=>Math.floor((t+19800000)/day)));
+    // Do not interrupt an active session, even when another window is open.
+    if(paused<1 || idle<1)return [];
+    return [paid && remaining<=5,paid && start>=0 && start<7,
+      latest>last && paused>=1 && paused<=7,
+      !h.length && age>=1 && age<2 && !latest,
+      h.length===1 && idle<7 && idle>=1,
+      !!last && idle>=14 && idle<=30,free && dates.size>=2];
+}
 
 function group(uid:string){
   // Stable for the same account across refreshes and row order changes.
@@ -54,22 +73,7 @@ export function journeyPreview(practice:Practice, signals:Signals, now:number){
   for(const [uid,c] of practice.users){
     const u=members.get(uid);
     if(!u || !Number.isFinite(Date.parse(u.created_at)) || Date.parse(u.created_at)>now){unavailable++;continue;}
-    const age=(now-Date.parse(u.created_at))/day;
-    const start=(now-Date.parse(u.subscription_started_at||''))/day;
-    const remaining=(Date.parse(u.subscription_expires_at||'')-now)/day;
-    const paid=['pro','lite'].includes(u.subscription_tier) && remaining>0;
-    const free=u.subscription_tier==='free';
-    const h=practice.history.get(uid)||[];
-    const last=h[h.length-1]||0;
-    const idle=(now-last)/day;
-    const latest=attempts.get(uid)||0;
-    const paused=(now-latest)/day;
-    const dates=new Set(h.filter(t=>t>=now-7*day).map(t=>Math.floor((t+19800000)/day)));
-    const paths=[paid && remaining<=5,paid && start>=0 && start<7,
-      latest>last && paused>=1 && paused<=7,
-      !h.length && age>=1 && age<2 && !latest,
-      h.length===1 && idle<7 && idle>=1,
-      !!last && idle>=14 && idle<=30,free && dates.size>=2];
+    const paths=journeyPaths(u,practice.history.get(uid)||[],attempts.get(uid)||0,now);
     const index=paths.indexOf(true);
     if(index<0){unmatched++;continue;}
     if(paths.filter(Boolean).length>1)overlap++;

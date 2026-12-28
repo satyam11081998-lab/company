@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -51,7 +52,7 @@ function Room({ me, sessionId }: { me: IIMe; sessionId: string }) {
       }
       setData({ session: r.session, messages: r.messages, progress: r.progress ?? null });
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     }
   }, [sessionId, router]);
 
@@ -140,7 +141,7 @@ function ChatRoom({ sessionId, voicePossible, onSwitchToVoice }: {
         apply(r.messages, r.progress, true);
       }
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     }
   }, [sessionId, apply, router]);
 
@@ -191,7 +192,7 @@ function ChatRoom({ sessionId, voicePossible, onSwitchToVoice }: {
       // Keep the answer; retrying re-sends the SAME turn id, so it can never be counted twice.
       setMessages((prev) => prev.filter((m) => m.id !== local.id));
       if (!p.skip) setDraft(p.content);
-      setError((e as IIError).message);
+      setError(studentError(e));
     } finally {
       setSending(false);
     }
@@ -205,14 +206,14 @@ function ChatRoom({ sessionId, voicePossible, onSwitchToVoice }: {
   }
 
   async function pause() {
-    try { const r = await ii.pause(sessionId); setProgress(r.session); } catch (e) { setError((e as IIError).message); }
+    try { const r = await ii.pause(sessionId); setProgress(r.session); } catch (e) { setError(studentError(e)); }
   }
   async function resume() {
-    try { const r = await ii.resume(sessionId); apply(r.messages, r.session); } catch (e) { setError((e as IIError).message); }
+    try { const r = await ii.resume(sessionId); apply(r.messages, r.session); } catch (e) { setError(studentError(e)); }
   }
   async function end() {
     if (!window.confirm('End the interview now? Anything not covered yet will be reported as not tested — never as a weakness.')) return;
-    try { await ii.end(sessionId); setFinished(true); } catch (e) { setError((e as IIError).message); }
+    try { await ii.end(sessionId); setFinished(true); } catch (e) { setError(studentError(e)); }
   }
 
   async function toggleDictation() {
@@ -234,7 +235,7 @@ function ChatRoom({ sessionId, voicePossible, onSwitchToVoice }: {
           setDraft((d) => (d ? `${d} ${text}` : text).trim());
           box.current?.focus();
         } catch (e) {
-          setError(`${(e as IIError).message} You can type your answer instead.`);
+          setError(`${studentError(e)} You can type your answer instead.`);
         } finally {
           setTranscribing(false);
         }

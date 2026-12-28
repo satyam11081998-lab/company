@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -30,7 +31,7 @@ export default function ReportView({ sessionId }: { sessionId: string }) {
         await new Promise((res) => setTimeout(res, 3000));
       }
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     }
   }, [sessionId]);
   useEffect(() => { load(); }, [load]);
@@ -869,7 +870,7 @@ function Reattempt({ report, sessionId }: { report: IIReport; sessionId: string 
       const s = await ii.reattempt(sessionId, Array.from(picked));
       router.push(`/interview-intelligence/new?session=${s.id}`);
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     } finally {
       setBusy(false);
     }
@@ -899,7 +900,7 @@ function Transcript({ sessionId }: { sessionId: string }) {
   const [msgs, setMsgs] = useState<IIMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    ii.transcript(sessionId).then((r) => setMsgs(r.messages)).catch((e) => setError((e as IIError).message));
+    ii.transcript(sessionId).then((r) => setMsgs(r.messages)).catch((e) => setError(studentError(e)));
   }, [sessionId]);
   if (error) return <ErrorNote error={error} />;
   if (!msgs) return <Spinner label="Loading transcript…" />;

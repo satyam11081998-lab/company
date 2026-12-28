@@ -3,6 +3,8 @@
  * Mirrors backend/routes/attempts.py.
  */
 
+import { reportFault, reported, retry, studentError } from '@/lib/user-errors';
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 if (!process.env.NEXT_PUBLIC_API_URL && process.env.NODE_ENV === 'production') {
   console.error('[MECE] NEXT_PUBLIC_API_URL is not set in production; backend calls will fail.');
@@ -140,29 +142,10 @@ function authHeaders(token?: string): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/**
- * FastAPI errors come back as `{"detail": "..."}`. Surfacing the raw body meant
- * users saw `post message failed (400): {"detail":"Message limit reached for
- * this attempt"}` in a toast — JSON braces and all. Pull the human sentence out
- * and fall back to something readable rather than a status dump.
- */
 async function errorMessage(res: Response, fallback: string): Promise<string> {
-  let body = '';
-  try {
-    body = await res.text();
-  } catch {
-    return fallback;
-  }
-  try {
-    const parsed = JSON.parse(body);
-    const detail = parsed?.detail;
-    if (typeof detail === 'string' && detail.trim()) return detail;
-    if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg;
-  } catch {
-    /* not JSON — fall through */
-  }
-  const trimmed = body.trim();
-  return trimmed && trimmed.length < 200 && !trimmed.startsWith('<') ? trimmed : fallback;
+  if (res.headers.get('X-MECE-Reported') === '1') return reported;
+  const body = await res.json().catch(() => null);
+  return studentError(body?.detail, fallback, res.status);
 }
 
 /**
@@ -297,7 +280,8 @@ export async function postMessageStream(
           callbacks.onDone?.({ message_id: null });
         }
       } else if (event === 'error') {
-        callbacks.onError?.(data);
+        void reportFault('stream', undefined, data === reported);
+        callbacks.onError?.(data === reported ? reported : retry);
       }
     }
   }

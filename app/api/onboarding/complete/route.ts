@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const missing = validateOnboarding(body);
     if (missing.length > 0) {
       return NextResponse.json(
-        { error: `Missing required fields: ${missing.join(', ')}` },
+        { error: 'Something went wrong. Please try again in a moment.' },
         { status: 400 },
       );
     }
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     const { error } = await supabase.from('users').update(patch).eq('id', user.id);
     if (error) {
       return NextResponse.json(
-        { error: `Profile save failed: ${error.message}` },
+        { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
       );
     }
@@ -137,7 +137,7 @@ export async function POST(req: Request) {
   } catch (err: any) {
     console.error('onboarding/complete fatal', err);
     return NextResponse.json(
-      { error: err?.message ?? 'Server error' },
+      { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
     );
   }

@@ -138,7 +138,7 @@ export default function VoiceAccessCard({
       </div>
       <h2 id={titleId} className="text-lg font-bold leading-snug text-foreground sm:text-xl">You&apos;re out of voice minutes</h2>
       <p className="mx-auto mt-2 max-w-xs text-[13px] leading-relaxed text-muted-foreground">
-        {detail || 'Top up your real-time minutes to keep talking. You can carry on in the chat meanwhile.'}
+        {upsell ? 'You can continue in chat or see plans with more voice time.' : 'Top up your voice minutes to keep talking, or continue in chat.'}
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
         {upsell && (

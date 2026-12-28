@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -198,7 +199,7 @@ export default function OnboardingForm({ colleges, prefill = {}, linkedinConnect
       router.refresh();
       setSubmitting(false);
     } catch (err: any) {
-      toast.error(err?.message ?? 'Something went wrong. Try again?');
+      toast.error(studentError(err, 'Something went wrong. Try again?'));
       setSubmitting(false);
     }
   };

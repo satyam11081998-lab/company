@@ -1,4 +1,5 @@
 'use client';
+import { studentError, paymentError } from '@/lib/user-errors';
 
 /**
  * Real-time interview minutes — balance + top-up.
@@ -89,9 +90,9 @@ export default function RealtimeMinutes() {
             });
             const vd = await verifyRes.json();
             if (verifyRes.ok) { await loadBalance(); setOpen(false); }
-            else setErr(vd.error || 'Payment verification failed.');
+            else setErr(paymentError());
           } catch {
-            setErr('Error verifying payment.');
+            setErr(paymentError());
           } finally {
             setBusy(null);
           }
@@ -101,10 +102,10 @@ export default function RealtimeMinutes() {
         modal: { ondismiss: function () { setBusy(null); } },
       };
       const rzp = new window.Razorpay(options);
-      rzp.on('payment.failed', function (r: any) { setErr(r?.error?.description || 'Payment failed.'); setBusy(null); });
+      rzp.on('payment.failed', function (r: any) { setErr(paymentError()); setBusy(null); });
       rzp.open();
     } catch (e: any) {
-      setErr(e?.message || 'Something went wrong.');
+      setErr(studentError(e, 'Something went wrong.'));
       setBusy(null);
     }
   }

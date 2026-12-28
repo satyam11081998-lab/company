@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * The conversational case-interview workspace.
@@ -372,7 +373,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
         // case", which shows the wrong transcript on a re-attempt.
         trackAction('start_case', 'case', initialCase.title, { case_id: caseId, attempt_id: attemptId, type: initialCase.type, difficulty: initialCase.difficulty, mode: detail.attempt.mode ?? mode });
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Failed to start session');
+        toast.error(studentError(e, 'Failed to start session'));
         // Back to the picker rather than a dead screen they can only refresh out of.
         if (!cancelled && !resumeAttemptRef.current) setMode(null);
       } finally {
@@ -594,7 +595,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
       }
       return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Send failed');
+      toast.error(studentError(e, 'Send failed'));
       setMessages((m) => m.filter((x) => x.id !== optimisticUser.id));
       return false;
     } finally {
@@ -650,7 +651,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
           }
         } catch (e) {
           // Keep every phrase already in the box; only THIS one is lost.
-          toast.error(e instanceof Error ? e.message : 'Part of that could not be transcribed — please re-record it.');
+          toast.error(studentError(e, 'Part of that could not be transcribed — please re-record it.'));
         }
       });
   }
@@ -904,7 +905,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
       setMessages((m) => [...m, res.message]);
       trackAction('upload_image', 'case', file.name, { case_id: caseId });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Upload failed');
+      toast.error(studentError(err, 'Upload failed'));
     }
   }
 
@@ -945,7 +946,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
             return;
           }
         }
-        toast.error(e instanceof Error ? e.message : 'Submit failed');
+        toast.error(studentError(e, 'Submit failed'));
         setSubmitting(false);
       }
     })();
@@ -1046,7 +1047,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
       trackAction('submit_case', 'case', initialCase.title, { case_id: caseId, attempt_id: attempt.attempt_id });
       router.push(`/results/${res.submission_id}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Submit failed');
+      toast.error(studentError(e, 'Submit failed'));
       setSubmitting(false);
     }
   }
@@ -1090,7 +1091,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
           return;
         }
       }
-      toast.error(e instanceof Error ? e.message : 'Submit failed');
+      toast.error(studentError(e, 'Submit failed'));
       setSubmitting(false);
     }
   }

@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -46,7 +47,7 @@ export default function ResetPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setIsLoading(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(studentError(error));
       return;
     }
     toast.success('Password updated.');

@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -60,7 +61,7 @@ export default function GuestPracticeActions({
       }
       await go();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not start. Please try again.');
+      toast.error(studentError(err, 'Could not start. Please try again.'));
     } finally {
       setBusy(null);
     }

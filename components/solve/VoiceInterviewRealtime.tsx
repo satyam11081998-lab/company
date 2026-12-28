@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 /**
  * Talk mode over the OpenAI Realtime API.
@@ -157,7 +158,7 @@ export default function VoiceInterviewRealtime({
       } catch (e) {
         // A failed write must not kill a live conversation, but it DOES mean
         // this turn will be missing from the score.
-        toast.error(e instanceof Error ? e.message : 'A turn could not be saved');
+        toast.error(studentError(e, 'A turn could not be saved'));
       }
     },
     [attemptId],
@@ -187,7 +188,7 @@ export default function VoiceInterviewRealtime({
         decision = await postVoiceDecision(attemptId, tokenRef.current, text);
         console.log(`[realtime][v11] "${text}" -> ${decision.lane} ${decision.mode} (${decision.reason}) in ${Math.round(performance.now() - t0)}ms`);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'The interviewer could not respond');
+        toast.error(studentError(e, 'The interviewer could not respond'));
       }
       // Saved AFTER V11 has read the history (so V11 never sees it twice), in
       // speaking order, but not awaited: the voice speaks now.
@@ -301,14 +302,14 @@ export default function VoiceInterviewRealtime({
               const outTok = u?.output_token_details?.audio_tokens ?? u?.output_tokens ?? 0;
               pendingUsageRef.current = { input: inTok, output: outTok };
             },
-            onError: (m) => toast.error(m),
+            onError: (m) => toast.error(studentError(m)),
           },
         );
         if (cancelled) { handle.stop(); return; }
         sessionRef.current = handle;
         if (isVoiceLevel(handle.level)) setSessionLevel(handle.level);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not start voice mode');
+        toast.error(studentError(e, 'Could not start voice mode'));
         closeSession();
       }
     })();

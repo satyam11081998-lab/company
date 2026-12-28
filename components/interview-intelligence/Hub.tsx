@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -28,7 +29,7 @@ function HubInner({ me }: { me: IIMe }) {
       setDocs(d.documents);
       setProgress(p);
     } catch (e) {
-      setError((e as IIError).message);
+      setError(studentError(e));
     }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -41,11 +42,11 @@ function HubInner({ me }: { me: IIMe }) {
 
   async function abandon(id: string) {
     if (!window.confirm('Abandon this interview? It frees the slot and will not be assessed.')) return;
-    try { await ii.abandon(id); await load(); } catch (e) { setError((e as IIError).message); }
+    try { await ii.abandon(id); await load(); } catch (e) { setError(studentError(e)); }
   }
   async function removeDoc(id: string) {
     if (!window.confirm('Delete this document? Interviews already run with it keep their reports.')) return;
-    try { await ii.deleteDocument(id); await load(); } catch (e) { setError((e as IIError).message); }
+    try { await ii.deleteDocument(id); await load(); } catch (e) { setError(studentError(e)); }
   }
 
   return (

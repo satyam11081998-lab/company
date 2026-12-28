@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -44,7 +45,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}` },
     });
     if (error) {
-      toast.error(error.message);
+      toast.error(studentError(error));
       setIsLoading(false);
     }
   }
@@ -57,7 +58,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}` },
     });
     if (error) {
-      toast.error(error.message);
+      toast.error(studentError(error));
       setIsLoading(false);
     }
   }
@@ -125,7 +126,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           ? "That email and password don't match an account. If you haven't signed up yet, create one below."
           : /email not confirmed/i.test(raw)
           ? 'Please confirm your email first — check your inbox for the link we sent.'
-          : raw;
+          : studentError(err);
       toast.error(friendly);
       setFormError(friendly);
     } finally {

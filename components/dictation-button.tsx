@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useRef, forwardRef, useImperativeHandle } from 'react';
 import { Mic, Square, Loader2 } from 'lucide-react';
@@ -122,7 +123,7 @@ const DictationButton = forwardRef<DictationHandle, DictationButtonProps>(functi
         } catch (err) {
           console.error('Transcription error:', err);
           // Surface the backend's friendly reason (e.g. daily voice limit reached).
-          toast.error(err instanceof Error ? err.message : 'Failed to transcribe audio. Please try again.');
+          toast.error(studentError(err, 'Failed to transcribe audio. Please try again.'));
           setS('idle');
           settle(null);
         }

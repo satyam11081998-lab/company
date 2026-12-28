@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState } from 'react';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -39,7 +40,7 @@ export default function StartCaseButton({
       }
       window.location.assign(`/cases/${caseId}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not start. Please try again.');
+      toast.error(studentError(e, 'Could not start. Please try again.'));
       setBusy(false);
     }
   }

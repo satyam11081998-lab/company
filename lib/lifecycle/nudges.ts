@@ -1,35 +1,8 @@
-/**
- * Behavioural emails — the ones that go to one person because of one thing they
- * did, not to a list.
- *
- * These are rendered PLAIN on purpose. No wrapper layout, no logo, no card
- * borders, no image, no tracking pixel, one link. Two reasons:
- *
- *   1. Inbox placement. Gmail sorts on structure as much as words. A short
- *      one-link message with a text/plain twin reads as correspondence; the same
- *      words inside a 600px branded table with four links and a pixel read as a
- *      newsletter and land in Promotions. The daily digest can afford Promotions
- *      (people go looking for it). A "you left this half-finished" email cannot.
- *   2. It is true. One person, one behaviour, one question — a template frame
- *      around that is a costume.
- *
- * Every one of these invites a reply. A reply is the strongest positive signal a
- * mailbox provider can see, and at MECE's size the answer is worth more than the
- * metric.
- */
+// One practical next step per message. Examples never use customer data.
 import type { NudgeKind, NudgeTarget } from './recipients';
 import type { ContentMarket } from '@/lib/market';
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mece.in').replace(/\/+$/, '');
-
-/**
- * What an abandoner is offered for telling you why they left.
- *
- * Edit this one line to change the offer everywhere. Keep it something you will
- * actually honour by hand — at this scale you are the fulfilment system, and an
- * offer you quietly drop costs more than the feedback was worth.
- */
-const FEEDBACK_OFFER = 'I’ll put a free month on your account for it.';
 
 function esc(s: unknown): string {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -59,51 +32,58 @@ export interface NudgeMail {
 function copyFor(t: NudgeTarget, market: ContentMarket): { subject: string; paras: string[]; link: { label: string; url: string } } {
   const name = firstName(t.user.name, t.user.email);
   const sizing = market === 'US' ? 'market sizing question' : 'guesstimate';
-  const caseRef = t.caseTitle ? `“${t.caseTitle}”` : 'the case you opened';
-  const caseUrl = t.caseId ? `${SITE}/cases/${t.caseId}` : `${SITE}/practice`;
-
-  if (t.kind === 'abandoned') {
-    return {
-      // No brand prefix, no "we noticed". The subject is the fact.
-      subject: t.caseTitle ? `You left ${clipTitle(t.caseTitle)} half-done` : 'You left a case half-done',
-      paras: [
-        `Hi ${name},`,
-        `You opened ${caseRef} ${t.daysAgo === 1 ? 'yesterday' : `${t.daysAgo} days ago`} and didn’t finish it. It’s still there — your structure, your numbers, exactly where you stopped.`,
-        `If you’d rather tell me why you stopped than go back to it, reply to this email with one line. That’s more useful to me than another finished case, and ${FEEDBACK_OFFER}`,
-      ],
-      link: { label: 'Pick it back up', url: caseUrl },
-    };
+  const caseRef=t.caseTitle?'\u201c'+t.caseTitle.replace(/\s+/g,' ').trim().slice(0,100)+'\u201d':'your case';
+  const hi='Hi '+name+',';
+  const practice=SITE+'/practice';
+  const caseUrl=t.caseId?SITE+'/cases/'+encodeURIComponent(t.caseId):practice;
+  const proof=t.peers && t.peers>=10 ? [t.peers+' other learners submitted an answer to this case in the past 30 days.'] : [];
+  switch(t.kind){
+    case 'abandoned':
+      return {subject:'One question to pick up your case',
+        paras:[hi,'Last time, you were working on '+caseRef+'. Here is one way back in.',
+          'Which assumption would change your recommendation most? Start there, then explain how you would check it.',
+          ...proof,'If something got in the way, reply to this email and tell us where you got stuck.'],
+        link:{label:'Reopen the case',url:caseUrl}};
+    case 'finished':
+      return {subject:'Would you give the same answer again?',
+        paras:[hi,'You submitted '+caseRef+'. Before you open the review, try explaining your conclusion in two sentences.',
+          'Give the decision first. Then name the one fact that makes it convincing. Compare that with what you wrote.'],
+        link:{label:'Find my review in History',url:SITE+'/history'}};
+    case 'returning':
+      return {subject:'Try one decision without looking at your notes',
+        paras:[hi,'Think back to '+caseRef+'. What would make you change your conclusion?',
+          'Pick one assumption, change it and follow the effect through your reasoning. A saved map lets you do this on a private copy.'],
+        link:{label:'Revisit my approach',url:SITE+'/history'}};
+    case 'plan_start':
+      return {subject:'A simple way to use your first week',
+        paras:[hi,'Choose one topic you expect in an interview. Try it in Learning mode and write down the point where you needed a hint.',
+          'Come back to a different question on that topic and see if you can handle that step on your own.'],
+        link:{label:'Choose a case',url:practice}};
+    case 'renewal':
+      return {subject:'Make time for one last practice review',
+        paras:[hi,'Your current access period ends within five days. Take a look at a recent answer while the approach is still familiar.',
+          'Choose one improvement you could repeat in your next interview. You can also check your current access on your profile.'],
+        link:{label:'Review my practice',url:SITE+'/history'}};
+    case 'habit':
+      return {subject:'Can you use the same idea in another industry?',
+        paras:[hi,'You came back to practice in the past week. Try the same approach in a different industry to see what stuck.',
+          'Which assumption needs to change first? Explain why before you run the numbers.'],
+        link:{label:'Try a different topic',url:practice}};
+    default:
+      return {subject:'Your first case starts with a question',
+        paras:[hi,'Try a '+sizing+'. Before you calculate anything, decide what you are counting, where and over what period.',
+          'For example, the number of rides in a day and the number of vehicles needed are two different questions. What would connect them?'],
+        link:{label:'Choose my first question',url:practice+'?tab=guesstimates'}};
   }
-
-  if (t.kind === 'finished') {
-    const scored = typeof t.score === 'number' ? ` You scored ${Math.round(t.score)}.` : '';
-    return {
-      subject: `One case in ${t.daysAgo} days`,
-      paras: [
-        `Hi ${name},`,
-        `You finished ${caseRef} ${t.daysAgo} days ago.${scored} Nothing since.`,
-        `One case tells you almost nothing — the score moves around by ten points on mood alone. Three or four is where you start seeing which part of your thinking is actually weak: the structure, the arithmetic, or the recommendation at the end.`,
-        `Today’s ${sizing} takes about ten minutes.`,
-      ],
-      link: { label: 'Do today’s one', url: `${SITE}/practice` },
-    };
-  }
-
-  return {
-    subject: 'You signed up and stopped there',
-    paras: [
-      `Hi ${name},`,
-      `You made a MECE account ${t.daysAgo === 1 ? 'yesterday' : `${t.daysAgo} days ago`} and haven’t opened a case yet.`,
-      `Start with a ${sizing} rather than a full case — it’s ten minutes, there’s no preparation, and you get a scored structure at the end instead of a pat on the back.`,
-      `If something about the site got in the way, reply and tell me. I read every one.`,
-    ],
-    link: { label: `Try one ${sizing}`, url: `${SITE}/practice` },
-  };
 }
 
-function clipTitle(s: string, max = 44): string {
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length <= max ? `“${t}”` : `“${t.slice(0, max - 1).replace(/[\s,;:.]+$/, '')}…”`;
+export const NUDGE_LABEL:Record<NudgeKind,string>={
+  abandoned:'Unfinished case, 1 to 7 days',finished:'First review, 1 to 7 days',never_started:'No start, 24 to 48 hours',
+  returning:'Away for 14 to 30 days',habit:'Practised on more than one day',plan_start:'First week of plan access',renewal:'Access ending within five days',
+};
+export function sampleNudge(kind:NudgeKind,market:ContentMarket):NudgeTarget{
+  return {kind,user:{id:'example',email:'sample@example.invalid',name:'Alex',market,createdAt:null,tier:'free'},
+    caseTitle:market==='IN'?'A delivery service in Pune':'A delivery service in Chicago',caseId:null,score:null,daysAgo:2};
 }
 
 /**
@@ -119,12 +99,12 @@ export function renderNudge(t: NudgeTarget, market: ContentMarket, unsubscribeUr
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     `<title>${esc(subject)}</title></head>`,
     '<body style="margin:0;padding:0;background:#ffffff;">',
-    '<div style="max-width:560px;margin:0;padding:20px 16px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1A2233;">',
+    '<div style="max-width:560px;margin:0 auto;padding:24px 16px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;color:#1A2233;">',
     ...paras.map((p) => `<p style="margin:0 0 14px;">${esc(p)}</p>`),
     `<p style="margin:0 0 20px;"><a href="${esc(link.url)}" style="color:#C8102E;font-weight:600;">${esc(link.label)}</a></p>`,
-    '<p style="margin:0 0 4px;">— Satyam</p>',
-    '<p style="margin:0;font-size:12px;color:#8A919C;">MECE · mece.in · ',
-    `<a href="${esc(unsubscribeUrl)}" style="color:#8A919C;">unsubscribe</a></p>`,
+    '<p style="margin:0 0 4px;">Team MECE</p>',
+    '<p style="margin:0;font-size:12px;color:#575E68;">MECE · mece.in · ',
+    `<a href="${esc(unsubscribeUrl)}" style="color:#575E68;">unsubscribe</a></p>`,
     '</div></body></html>',
   ].join('');
 
@@ -132,17 +112,10 @@ export function renderNudge(t: NudgeTarget, market: ContentMarket, unsubscribeUr
     ...paras,
     `${link.label}: ${link.url}`,
     '',
-    '— Satyam',
+    'Team MECE',
     'MECE · mece.in',
     `Unsubscribe: ${unsubscribeUrl}`,
   ].join('\n\n');
 
   return { subject, html, text, sourceId: `lifecycle:${t.kind}` };
 }
-
-/** Human label for the admin screen. */
-export const NUDGE_LABEL: Record<NudgeKind, string> = {
-  abandoned: 'Left a case unfinished',
-  finished: 'Finished one, not back since',
-  never_started: 'Signed up, never started',
-};

@@ -134,7 +134,7 @@ export default async function AppLayout({
 
   // US / Europe accounts (and an admin previewing the US version) get the US
   // app shell — sidebar, utility bar, phone tabs (2026-09-26 redesign). The
-  // India shell below is unchanged.
+  // India uses the shared menu control with its own destinations.
   if (isIntlMarket(user.market)) {
     return (
       <UserProvider initialUser={user}>
@@ -148,13 +148,14 @@ export default async function AppLayout({
 
   return (
     <UserProvider initialUser={user}>
-      <AppNav />
-      <main className="min-h-[calc(100vh-64px)] flex flex-col relative w-full overflow-x-clip max-w-[100vw]">
+      <AppNav>
+      <main className="min-w-0 min-h-[calc(100vh-64px)] flex flex-col relative w-full overflow-x-clip max-w-[100vw]">
         <div className="flex-1 pb-24 xl:pb-10 min-h-[calc(100vh-3.5rem)] xl:min-h-0">
           {children}
         </div>
         <Footer className="pb-24 xl:pb-12" intl={isIntlMarket(user.market)} />
       </main>
+      </AppNav>
       <MobileBottomNav />
       <FeedbackLauncher />
     </UserProvider>

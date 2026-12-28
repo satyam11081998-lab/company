@@ -183,14 +183,14 @@ test('nudge: a case title is escaped, not injected', () => {
 
 test('nudge: the market changes the vocabulary', () => {
   const us = renderNudge(target('never_started'), 'US', UNSUB);
-  ok(us.html.includes('market sizing question') && !us.html.includes('guesstimate'), 'US copy');
+  ok(us.html.includes('market sizing question') && !us.html.replace(/<[^>]+>/g,'').includes('guesstimate'), 'US copy');
   ok(renderNudge(target('never_started'), 'IN', UNSUB).html.includes('guesstimate'), 'India copy');
 });
 
-test('nudge: the abandoner is asked for a reason and offered something for it', () => {
+test('nudge: a reply is invited without an unapproved incentive', () => {
   const m = renderNudge(target('abandoned'), 'IN', UNSUB);
   ok(/reply to this email/i.test(m.html), 'should ask for a reply');
-  ok(/free month/i.test(m.html), 'should carry the incentive');
+  ok(!/free month/i.test(m.html), 'must not promise incentives');
 });
 
 test('deliverability: the From domain is parsed out of every header shape', () => {

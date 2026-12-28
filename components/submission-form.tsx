@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -45,7 +46,7 @@ export default function SubmissionForm({ userId, caseId }: { userId: string; cas
       const { submission_id } = await submitCaseAnswer({ user_id: userId, case_id: caseId, answer_text: text, token: session?.access_token });
       router.push(`/results/${submission_id}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Submission failed';
+      const message = studentError(err, 'Could not submit your answer. Please try again.');
       toast.error(message);
       setIsSubmitting(false);
     }

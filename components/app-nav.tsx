@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { IndiaSections, SectionToggle, useSectionMenu } from '@/components/section-menu';
+import { Suspense, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -49,9 +50,14 @@ const INDUSTRY_PRIMERS = CASEBOOK_TREE.flatMap((section) => section.children ?? 
  * Consulting-deck aesthetic: structured, dark, precise.
  * Reads user from UserContext — no auth fetches here.
  */
-export default function AppNav() {
+export default function AppNav({ children }: { children?: React.ReactNode } = {}) {
   const { user, tier, isFree, isIntl } = useUser();
   const pathname = usePathname();
+  const menu = useSectionMenu('IN');
+  // Keep the whole workspace available for cases, reports and the casebook reader.
+  const sections = !!children && !!user && !user.is_guest && !isIntl &&
+    /^\/(dashboard|practice|history|leaderboard|gd-briefs|resume|skeletons|cheat-sheet|profile)(\/|$)/.test(pathname);
+
   // Logged-out header on a case page: come back to THIS case after login /
   // sign-up (and through onboarding). See lib/after-onboarding.ts.
   const caseNextQuery =
@@ -190,6 +196,7 @@ export default function AppNav() {
   ];
 
   return (
+    <>
     <header className={`nav-bar sticky top-0 z-40 w-full overflow-hidden max-w-[100vw]${pathname?.startsWith('/cases/') ? ' max-xl:hidden' : ''}`}>
       <div className="container flex h-14 md:h-16 items-center justify-between">
 
@@ -198,6 +205,8 @@ export default function AppNav() {
           <Link href={user ? '/dashboard' : '/'} className="flex items-center group -ml-4 md:-ml-6 shrink-0 -mt-1.5">
             <Logo variant="light" className="" />
           </Link>
+
+          {sections && <SectionToggle {...menu} />}
 
           {/* Hamburger retired on mobile: MobileBottomNav's "More" sheet is now
               the single mobile menu, so the phone no longer has two competing
@@ -221,7 +230,7 @@ export default function AppNav() {
               was fine only because it has no Upgrade button. Fixed by nowrapping
               every label and tightening padding below 2xl, not by removing
               anything: every destination is present at every width. */}
-          {user && (
+          {user && !sections && (
             <nav className="hidden xl:flex flex-nowrap items-center gap-0.5">
               {PRIMARY_LINKS.map(({ href, label, active }) => {
                 const linkActive = active ?? isActive(href);
@@ -469,5 +478,17 @@ export default function AppNav() {
         document.body
       )}
     </header>
+    {children && (
+      <div className={sections ? 'flex items-start' : undefined}>
+        {sections && menu.open && (
+          <Suspense fallback={<div className="hidden w-[220px] shrink-0 xl:block" />}>
+            <IndiaSections daily={[...PRIMARY_LINKS, ...TRAILING_LINKS]} practice={PRACTICE_LINKS}
+              news={GD_LINKS} primers={PRIMER_LINKS} more={MORE_LINKS} />
+          </Suspense>
+        )}
+        {children}
+      </div>
+    )}
+    </>
   );
 }

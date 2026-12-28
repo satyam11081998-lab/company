@@ -1,4 +1,5 @@
 'use client';
+import { studentError } from '@/lib/user-errors';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -60,7 +61,7 @@ export default function GdBriefsPage() {
         setLoading(false);
       } catch (err) {
         if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'Could not load headlines');
+        setError(studentError(err, 'Could not load headlines'));
         setLoading(false);
       } finally {
         if (mounted) setSlow(false);
@@ -89,7 +90,7 @@ export default function GdBriefsPage() {
       if (locked) setUnlockedId(h.id); // credit consumed (backend recorded it)
       router.push('/gd-briefs/' + h.id);
     } catch (err) {
-      setGenError(err instanceof Error ? err.message : 'Could not generate brief');
+      setGenError(studentError(err, 'Could not generate brief'));
       setGeneratingId(null);
     }
   }

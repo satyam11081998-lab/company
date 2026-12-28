@@ -44,7 +44,7 @@ export async function POST(req: Request) {
         .eq('id', body.deckId)
         .select('slug')
         .maybeSingle();
-      if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
+      if (updErr) return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
       if (updated?.slug) {
         // Bust the ISR cache for the public deck page so the new lock is live now.
         revalidatePath(`/decks/${updated.slug}`);
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     const { error: rowError } = await supabase
       .from('deck_skeletons').delete().eq('id', deck.id);
     if (rowError) {
-      return NextResponse.json({ error: rowError.message }, { status: 500 });
+      return NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 });
     }
 
     // Best-effort file cleanup — the catalogue row is already gone.
