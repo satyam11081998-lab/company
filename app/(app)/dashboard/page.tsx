@@ -267,22 +267,23 @@ export default async function DashboardPage() {
   // every real user down a rank or dilute the percentile (demoIds resolved above).
   // MARKETS (0070): ranked within the account's own market.
   const rankQ = (scoped: boolean) => {
-    const base = svc.from('users').select('id', { count: 'exact', head: true }).gt('points', points);
+    const base = svc.from('mece_ranked_members').select('id', { count: 'exact', head: true }).gt('points', points);
     const q = scoped ? scopeUsersToMarket(base, content) : base;
     return exclDemo ? q.not('id', 'in', exclDemo) : q;
   };
   const totalQ = (scoped: boolean) => {
-    const base = svc.from('users').select('id', { count: 'exact', head: true });
+    const base = svc.from('mece_ranked_members').select('id', { count: 'exact', head: true });
     const q = scoped ? scopeUsersToMarket(base, content) : base;
     return exclDemo ? q.not('id', 'in', exclDemo) : q;
   };
-  const [rankCountRes, totalCountRes] = await Promise.all([
+  const [rankCountRes, totalCountRes, membership] = await Promise.all([
     runMarketScoped(content, rankQ),
     runMarketScoped(content, totalQ),
+    svc.from('mece_ranked_members').select('id').eq('id', authUser.id).maybeSingle(),
   ]);
-  const rankNum = (rankCountRes.count ?? 0) + 1;
+  const rankNum = membership.data && rankCountRes.count != null ? rankCountRes.count + 1 : null;
   const totalUsers = totalCountRes.count ?? 0;
-  const percentile = totalUsers > 1 ? Math.round(((totalUsers - rankNum) / (totalUsers - 1)) * 100) : null;
+  const percentile = rankNum != null && totalUsers > 1 ? Math.round(((totalUsers - rankNum) / (totalUsers - 1)) * 100) : null;
   const scored = submissions.filter((s) => s.score != null && s.case_type !== 'guesstimate');
   const avgScore = scored.length ? Math.round(scored.reduce((a, s) => a + (s.score as number), 0) / scored.length) : null;
   // The warm-up is a pre-signup tap-through BASELINE. Once the user has any real

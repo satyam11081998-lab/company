@@ -130,7 +130,7 @@ export interface SubmitResponse {
    */
   mode?: AttemptMode;
   ranked?: boolean;
-  score: number;
+  score: number | null;
   breakdown: Record<string, number>;
   strengths: string[];
   improvements: string[];
@@ -166,6 +166,9 @@ export async function startAttempt(
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
     body: JSON.stringify({ case_id: caseId, ...(mode ? { mode } : {}) }),
   });
+  if (res.status === 403 && (await res.clone().json().catch(() => null))?.detail === 'learning_limit') {
+    throw new Error('learning_limit');
+  }
   if (!res.ok) throw new Error(await errorMessage(res, "Couldn't start this session. Please refresh and try again."));
   return res.json();
 }

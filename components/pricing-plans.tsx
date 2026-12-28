@@ -73,10 +73,11 @@ export default function PricingPlans() {
             <ul className="space-y-3">
               <PlanFeature text="Full Learn & Casebook library" />
               <PlanFeature text="Today's daily case & guesstimate" />
+              <PlanFeature text="2 lifetime Learning starts within Free access" />
               <PlanFeature text="+1 bank case & +1 guesstimate (one-time)" />
               <PlanFeature text="1 GD brief with cheat-sheet & PDF" />
               <PlanFeature text="CV Pointer Lab — 2 free tries" />
-              <PlanFeature text="7 interviewer hints per case" />
+              <PlanFeature text="7 clarifying questions per case" />
               <PlanFeature text="Leaderboard & badges" />
               <PlanFeature muted text="No re-attempts or source links" cross />
             </ul>
@@ -106,9 +107,10 @@ export default function PricingPlans() {
               </li>
               <PlanFeature text="2 extra cases & guesstimates / day" />
               <PlanFeature text="Unlimited re-attempts" />
+              <PlanFeature text="Guided Learning on every available case" />
               <PlanFeature text="2 GD briefs / day + source links" />
               <PlanFeature text="Full cheat sheet (save & download)" />
-              <PlanFeature text="12 interviewer hints per case" />
+              <PlanFeature text="12 clarifying questions per case" />
             </ul>
             <Link href="/signup" className="mt-auto">
               <button className="w-full h-10 text-sm font-semibold rounded-md border border-border flex items-center justify-center hover:bg-muted transition-colors">
@@ -140,7 +142,8 @@ export default function PricingPlans() {
                 <span className="text-sm font-semibold text-foreground leading-tight">Everything in Lite</span>
               </li>
               <PlanFeature text="Unlimited practice bank" />
-              <PlanFeature text="20 interviewer hints per case & model Q&A" />
+              <PlanFeature text="Review worked case figures after practice" />
+              <PlanFeature text="20 clarifying questions per case & model Q&A" />
               <PlanFeature text="CV Pointer Lab — unlimited" />
               <PlanFeature text="Interviewer simulator" />
               {/* Hidden while VOICE_INTERVIEW_ENABLED is off — never advertise

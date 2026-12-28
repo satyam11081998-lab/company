@@ -123,6 +123,7 @@ export const SKELETON_LIBRARY_PRICE_INR = 500;
 
 /** Routes that are accessible without authentication. */
 export const PUBLIC_ROUTES: string[] = [
+  '/join',
   '/',
   // Non-branded acquisition page. MUST be public: it is in the sitemap and is
   // the page most likely to be a stranger's first contact with MECE. Without

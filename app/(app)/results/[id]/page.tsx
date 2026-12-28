@@ -1,3 +1,4 @@
+import { Friends } from '@/components/practice-offer';
 import PracticeReview from '@/components/practice/practice-review';
 import { loadReview } from '@/lib/practice/review-data';
 import { linkExchanges, consistentFlags, learningText } from '@/lib/practice/review';
@@ -289,6 +290,15 @@ export default async function ResultPage({ params }: { params: { id: string } })
         )}
 
         {ranked && !notScored && tier === 'free' && <div className="mt-8"><FirstScorePaywall weakDimLabel={weakDimLabel} /></div>}
+
+        {!ranked && tier === 'free' && !authUser.is_anonymous && (
+          <section className="mt-6 rounded-xl border border-border bg-card p-5">
+            <h2 className="text-h3 font-semibold">Try your stronger answer from scratch</h2>
+            <p className="my-2 text-small">Lite lets you retry the same case in Interview mode. Pro adds the full practice bank and worked figures.</p>
+            <Link className="text-small font-semibold text-primary underline" href="/upgrade">Compare Lite and Pro</Link>
+          </section>
+        )}
+        {!authUser.is_anonymous && <Friends />}
 
         {/* GUEST MODE: someone who solved a case before signing up lands HERE
             as their first authenticated page — the score is what they created

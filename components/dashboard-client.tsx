@@ -38,7 +38,7 @@ export interface DashboardClientProps {
   trajectory: number[];
   /** Score + case type per submission, oldest first — all this component reads. */
   submissions: Pick<ReadinessSubmission, 'score' | 'case_type'>[];
-  rankNum: number;
+  rankNum: number | null;
   totalUsers: number;
   percentile: number | null;
   avgScore: number | null;
@@ -115,7 +115,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     bestStreak: Math.max(streak, base.bestStreak),
     rank: rankNum,
     totalUsers,
-    percentile: percentile ?? base.percentile,
+    percentile,
     readiness: readinessVal,
     readinessDelta: base.readinessDelta,
     latest,

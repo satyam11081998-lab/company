@@ -14,12 +14,20 @@ let current, market, sent, payment, received, providerOverride, writes = [], tes
 const hmac = (s,k='fixture') => createHmac('sha256', k).update(s).digest('hex');
 const db = {
   auth:{getUser:async()=>({data:{user:current}})},
+  rpc(name,params){
+    assert.equal(name,'mece_reserve_friend_order');
+    assert.equal(params.p_user_id,current.id);
+    assert.ok(params.p_plan.startsWith('USD/') || params.p_plan.startsWith('INR/'));
+    assert.ok(params.p_amount>=100);
+    return {maybeSingle:async()=>({data:current.offer ? {claim:'opaque',existing_order:current.reserved} : null})};
+  },
   from(table){
     let change;
     const q={
       select(){return q},eq(){return q},gte(){return q},in(){return {count:0}},
       maybeSingle(){return {data:table==='users'?{market,is_guest:false}:null}},
-      single(){return {data:{is_admin:current.is_admin}}},
+      is(){return q},
+      single(){return {data:table==='mece_friend_orders'?change:{is_admin:current.is_admin}}},
       update(value){change=value;writes.push([table,value]);return q},
       insert(value){writes.push([table,value]);return {error:null}},
       then(resolve){resolve({data:change?[{id:current.id}]:null,error:null})},
@@ -83,6 +91,36 @@ const callback={razorpay_order_id:'order_local',razorpay_payment_id:'pay_local',
 const event=()=>({event:'order.paid',payload:{order:{entity:received},payment:{entity:payment}}});
 const grants=()=>writes.filter(([t,r])=>t==='users'&&r.subscription_tier);
 async function run(){
+  for (const [m,c,amounts] of [['IN','INR',[23920,59920,47920,119920]],['US','USD',[2320,5520,3920,9520]]]) {
+    for (const tier of ['lite','pro']) for(const period of ['monthly','quarter']){
+      reset(m); current.offer=true;
+      const order=await post(create,{tier,period,friendOffer:true,amount:1});
+      const amount=amounts.shift();
+      assert.equal(order.amount,amount);assert.equal(order.currency,c);
+      assert.equal(sent.notes.friend_offer,'first_plan_20_v1');
+      if(c==='USD'){
+        const selection={tier,period,currency:c};
+        assert.ok(intl.matchesPlan(order,selection,true));
+        assert.ok(!intl.matchesPlan(order,selection,false));
+      }
+      payment={...captured(),international:m==='US'};received.status='paid';
+      if(period==='monthly')assert.ok((await post(verify,{...callback,tier})).success);
+      else assert.ok((await post(hook,event())).ok);
+      assert.equal(grants()[0][1].subscription_tier,tier);
+      assert.equal(writes.find(([,v])=>v.status==='paid')[1].amount_paise,amount);
+    }
+    reset(m);await post(create,{tier:'lite',friendOffer:true},409);assert.equal(sent,undefined);
+    reset(m);current.offer=true;current.reserved='order_pending123';
+    assert.equal((await post(create,{tier:'lite',friendOffer:true})).id,'order_pending123');assert.equal(sent,undefined);
+    reset(m);await post(create,{tier:'lite',friendOffer:true,coupon:'NO_STACK'},400);assert.equal(sent,undefined);
+  }
+  reset('US');current.offer=true;await post(create,{tier:'lite',friendOffer:true});
+  received.notes.friend_offer='spoofed';payment=captured();received.status='paid';
+  await post(verify,{...callback,tier:'lite'},400);
+  assert.equal((await post(hook,event())).ok,false);assert.equal(grants().length,0);
+  reset('US');await post(create,{tier:'lite',friendOffer:true,internationalCurrency:'EUR'},400);
+  reset('IN');await post(create,{product:'vault',friendOffer:true},400);
+
   for(const currency of ['USD','EUR'])for(const tier of ['lite','pro'])for(const period of ['monthly','quarter']){
     const s={currency,tier,period},amount=(tier==='lite'?[2900,6900]:[4900,11900])[period==='monthly'?0:1];
     const next=new URL(intl.signupForPlan(s),'https://example.test').searchParams.get('next');

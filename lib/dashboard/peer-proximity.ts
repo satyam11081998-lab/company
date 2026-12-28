@@ -57,7 +57,7 @@ export async function getPeerProximity(
   const excl = notInList(await getDemoUserIdsCached());
   const behindQ = (scoped: boolean) => {
     const base = supabase
-      .from('users')
+      .from('mece_ranked_members')
       .select('id, name, points')
       .eq('is_guest', false).eq('is_admin', false)   // never name a throwaway anonymous session as your rival
       .lt('points', myPoints);
@@ -76,12 +76,11 @@ export async function getPeerProximity(
   let weekPts = 0;
   try {
     const { data: subs } = await supabase
-      .from('case_attempts')
-      .select('submissions!inner(score)').eq('submissions.ranked', true)
+      .from('mece_first_ranked_attempts')
+      .select('score')
       .eq('user_id', (behind as any).id)
-      .eq('is_first_attempt', true)
       .gte('created_at', since);
-    for (const r of (subs as any[]) || []) weekPts += r?.submissions?.score ?? 0;
+    for (const r of (subs as any[]) || []) weekPts += r?.score ?? 0;
   } catch {
     /* no data → treated as idle below */
   }

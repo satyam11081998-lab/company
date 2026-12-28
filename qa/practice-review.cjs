@@ -293,7 +293,7 @@ async function testResults() {
       getCaseFigureKinds:async()=>['bar'],getCaseFigures:async(_db,_id,allowed)=>{assert.equal(allowed,false);return []}
     },
     '@/lib/scoring/apply-backstop':load('lib/scoring/apply-backstop.ts',{'./arithmetic-check':{}}),
-    '@/components/results/results-deck':deck,'@/components/practice/practice-review':Empty,
+    'next/link':'a','@/components/practice-offer':{Friends:()=>null},'@/components/results/results-deck':deck,'@/components/practice/practice-review':Empty,
     '@/components/linkedin-follow-unlock':{LinkedInFollowPrompt:Empty},'@/components/ui/button':{Button:Empty},
     '@/components/ui/card':{Card:Empty},'@/components/results/first-score-paywall':Empty,
     '@/components/badge-pill':Empty,'@/components/analytics/track-page-action':Empty

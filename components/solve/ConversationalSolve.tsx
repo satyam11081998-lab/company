@@ -155,6 +155,7 @@ async function submissionForAttempt(attemptId: string): Promise<string | null> {
 export default function ConversationalSolve({ caseId, initialCase, historyPanel, lockedOverlay }: Props) {
   // The voice allowance resets at 00:00 IST; international users are told
   // "daily" rather than an India time zone they have no reason to know.
+  const accessTier = useOptionalUser()?.tier ?? 'free';
   const voiceResetText = (useOptionalUser()?.isIntl ?? false) ? 'daily' : 'at midnight IST';
   const router = useRouter();
   const trackAction = useTrackAction();
@@ -373,7 +374,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
         // case", which shows the wrong transcript on a re-attempt.
         trackAction('start_case', 'case', initialCase.title, { case_id: caseId, attempt_id: attemptId, type: initialCase.type, difficulty: initialCase.difficulty, mode: detail.attempt.mode ?? mode });
       } catch (e) {
-        toast.error(studentError(e, 'Failed to start session'));
+        toast.error(e instanceof Error && e.message === 'learning_limit' ? 'No free Learning starts left. Choose Interview or upgrade.' : studentError(e, 'Failed to start session'));
         // Back to the picker rather than a dead screen they can only refresh out of.
         if (!cancelled && !resumeAttemptRef.current) setMode(null);
       } finally {
@@ -1346,7 +1347,7 @@ export default function ConversationalSolve({ caseId, initialCase, historyPanel,
   if (!lockedOverlay && !mode) {
     return (
       <div className="fixed top-0 xl:top-16 left-0 right-0 bottom-0 z-30 overflow-y-auto bg-background">
-        <ModePicker caseTitle={caseDetail.title} onChoose={setMode} busy={loading} />
+        <ModePicker caseId={caseId} brief={initialCase.content} tier={accessTier} guest={isGuest} caseTitle={caseDetail.title} onChoose={setMode} busy={loading} />
       </div>
     );
   }

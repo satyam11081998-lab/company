@@ -62,13 +62,12 @@ async function weeklyGainByUser(
   const since = new Date(Date.now() - WEEK_MS).toISOString();
   try {
     const { data } = await svc
-      .from('case_attempts')
-      .select('user_id, submissions!inner(score)').eq('submissions.ranked', true)
+      .from('mece_first_ranked_attempts')
+      .select('user_id, score')
       .in('user_id', userIds)
-      .eq('is_first_attempt', true)
       .gte('created_at', since);
     for (const r of (data as any[]) || []) {
-      const score = r?.submissions?.score ?? 0;
+      const score = r?.score ?? 0;
       out[r.user_id] = (out[r.user_id] || 0) + (typeof score === 'number' ? score : 0);
     }
   } catch {
@@ -82,62 +81,18 @@ function etaDays(gap: number, weeklyGain: number): number | null {
   return Math.max(1, Math.ceil(gap / (weeklyGain / 7)));
 }
 
-/**
- * Build a leaderboard from an ordered (points desc) set of user rows + the
- * viewer's true global rank. `rankBase` is how many users sit strictly above
- * the first row in `rows` (0 for an all-scope board that starts at #1).
- */
-/**
- * Estimate solves from points for restored/legacy users with no submission rows.
- * Each first-attempt solve awards its 0-100 score to points; an engaged user
- * averages ~62/solve, so solves ≈ points / 62. Only used as a fallback when the
- * real submission count is 0 (real users always keep their true counts).
- */
-const AVG_SCORE_PER_SOLVE = 62;
-function estimateSolvesFromPoints(points: number): number {
-  return points > 0 ? Math.max(1, Math.round(points / AVG_SCORE_PER_SOLVE)) : 0;
-}
-
-/**
- * A user is only RANKED (shown on the board / counted as a rival) once they have
- * solved at least this many questions. Keeps brand-new accounts with 0-2 solves
- * off the public board.
- */
+// mece_ranked_members applies the three scored submissions threshold to
+// rows, the eligible population and the viewer's rank before pagination.
 export const MIN_SOLVES_TO_RANK = 3;
-
-/**
- * Effective solves used for both the display count and the ranking gate: the real
- * submission count when present, else estimated from points for seeded/restored
- * users (who carry points but no submission rows). Matches the `submissions`
- * value shown on each row, so the gate and the displayed count never disagree.
- */
-function effectiveSolves(realCount: number, points: number): number {
-  return realCount > 0 ? realCount : estimateSolvesFromPoints(points);
-}
-
-/**
- * Drop users below the solve gate, then keep the top `limit` by points. Rows are
- * already points-desc, so slicing after the filter preserves rank order.
- */
-function gateAndSlice<T extends { id: string; points: number }>(
-  rows: T[],
-  subCounts: Record<string, number>,
-  limit: number,
-): T[] {
-  return rows
-    .filter((u) => effectiveSolves(subCounts[u.id] || 0, u.points ?? 0) >= MIN_SOLVES_TO_RANK)
-    .slice(0, limit);
-}
 
 async function buildView(
   svc: SupabaseClient,
-  rows: Array<{ id: string; name: string | null; avatar_url: string | null; points: number; college_id?: string | null; college_other?: string | null; linkedin_url?: string | null; show_linkedin?: boolean | null }>,
+  rows: Array<{ id: string; name: string | null; avatar_url: string | null; points: number; scored_count: number; college_id?: string | null; college_other?: string | null; linkedin_url?: string | null; show_linkedin?: boolean | null }>,
   userId: string,
-  myRank: number,
+  myRank: number | null,
   myPoints: number,
   total: number,
   scopeLabel: string,
-  subCounts: Record<string, number>,
   collegeNames: Record<string, string>,
 ): Promise<LeaderboardView> {
   const lbRows: LbRow[] = rows.map((u, i) => ({
@@ -146,14 +101,14 @@ async function buildView(
     avatar_url: u.avatar_url,
     points: u.points ?? 0,
     rank: i + 1,
-    // Real submission count when present; for restored users (points but no
-    // submission rows) estimate from points using the real marking rule (~62/solve).
-    submissions: effectiveSolves(subCounts[u.id] || 0, u.points ?? 0),
+    submissions: u.scored_count,
     college: (u.college_id && collegeNames[u.college_id]) || u.college_other || null,
     // Default-visible (opt-out): only hidden when explicitly false or no URL.
     linkedinUrl: (u.show_linkedin !== false && u.linkedin_url) ? u.linkedin_url : null,
     isYou: u.id === userId,
   }));
+
+  if (myRank === null) return { rows: lbRows, you: null, total, scopeLabel };
 
   // Neighbours for the rivalry strip: smallest points strictly above me, and
   // the largest strictly below me — within this scope.
@@ -189,17 +144,6 @@ async function buildView(
   };
 
   return { rows: lbRows, you, total, scopeLabel };
-}
-
-/** Submission counts for a set of users (real). */
-async function subCountsFor(svc: SupabaseClient, ids: string[]): Promise<Record<string, number>> {
-  const out: Record<string, number> = {};
-  if (!ids.length) return out;
-  try {
-    const { data } = await svc.from('submissions').select('user_id').in('user_id', ids);
-    for (const r of (data as any[]) || []) out[r.user_id] = (out[r.user_id] || 0) + 1;
-  } catch { /* counts are nice-to-have */ }
-  return out;
 }
 
 /** Resolve college display names for a set of college ids (short_name preferred). */
@@ -244,32 +188,31 @@ export async function getAllTimeLeaderboard(
   // cannot fail open).
   const scope = <Q,>(q: Q, scoped: boolean): Q => (scoped ? scopeUsersToMarket(q, market) : q);
   const poolQ = (scoped: boolean) => {
-    const q = scope(svc.from('users').select('id, name, avatar_url, points, college_id, college_other, linkedin_url, show_linkedin').eq('is_guest', false).eq('is_admin', false), scoped).order('points', { ascending: false }).limit(poolSize);
+    const q = scope(svc.from('mece_ranked_members').select('id, name, avatar_url, points, college_id, college_other, linkedin_url, show_linkedin, scored_count').eq('is_guest', false).eq('is_admin', false), scoped).order('points', { ascending: false }).limit(poolSize);
     return excl ? q.not('id', 'in', excl) : q;
   };
   const totalQ = (scoped: boolean) => {
-    const q = scope(svc.from('users').select('id', { count: 'exact', head: true }).eq('is_guest', false).eq('is_admin', false), scoped);
+    const q = scope(svc.from('mece_ranked_members').select('id', { count: 'exact', head: true }).eq('is_guest', false).eq('is_admin', false), scoped);
     return excl ? q.not('id', 'in', excl) : q;
   };
   const [{ data: poolRows }, meRes, totalRes] = await Promise.all([
     runMarketScoped(market, poolQ),
-    svc.from('users').select('points').eq('id', userId).maybeSingle(),
+    svc.from('mece_ranked_members').select('points').eq('id', userId).maybeSingle(),
     runMarketScoped(market, totalQ),
   ]);
   const pool = (poolRows as any[]) || [];
-  const poolSubCounts = await subCountsFor(svc, pool.map((r) => r.id));
-  const rows = gateAndSlice(pool, poolSubCounts, limit);
+  const rows = pool.slice(0, limit);
   const myPoints = (meRes.data as any)?.points ?? 0;
   const aboveQ = (scoped: boolean) => {
     const q = scope(svc
-      .from('users').select('id', { count: 'exact', head: true }).eq('is_guest', false).eq('is_admin', false), scoped).gt('points', myPoints);
+      .from('mece_ranked_members').select('id', { count: 'exact', head: true }).eq('is_guest', false).eq('is_admin', false), scoped).gt('points', myPoints);
     return excl ? q.not('id', 'in', excl) : q;
   };
   const { count: aboveCount } = await runMarketScoped(market, aboveQ);
-  const myRank = (aboveCount ?? 0) + 1;
+  const myRank = meRes.data && aboveCount != null ? aboveCount + 1 : null;
   const total = totalRes.count ?? rows.length;
   const collegeNames = await collegeNamesFor(svc, rows.map((r) => r.college_id));
-  return buildView(svc, rows, userId, myRank, myPoints, total, market === 'US' ? 'US & Europe' : 'All India', poolSubCounts, collegeNames);
+  return buildView(svc, rows, userId, myRank, myPoints, total, market === 'US' ? 'US & Europe' : 'All India', collegeNames);
 }
 
 /** COHORT leaderboard — everyone at the viewer's college. */
@@ -278,8 +221,10 @@ export async function getCohortLeaderboard(
   userId: string,
   limit = 50,
 ): Promise<{ view: LeaderboardView | null; collegeName: string | null }> {
-  const { data: me } = await svc
-    .from('users').select('points, college_id').eq('id', userId).maybeSingle();
+  const [{ data: me }, eligible] = await Promise.all([
+    svc.from('users').select('points, college_id').eq('id', userId).maybeSingle(),
+    svc.from('mece_ranked_members').select('id').eq('id', userId).maybeSingle(),
+  ]);
   const collegeId = (me as any)?.college_id;
   if (!collegeId) return { view: null, collegeName: null };
 
@@ -294,23 +239,22 @@ export async function getCohortLeaderboard(
   const excl = notInList(demoIds);
   // GUEST MODE (0045) — see the note in getAllTimeLeaderboard. Same reasoning:
   // guests filtered in SQL, demo accounts materialised.
-  const poolQ = svc.from('users').select('id, name, avatar_url, points, college_id, college_other, linkedin_url, show_linkedin').eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false)
+  const poolQ = svc.from('mece_ranked_members').select('id, name, avatar_url, points, college_id, college_other, linkedin_url, show_linkedin, scored_count').eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false)
     .order('points', { ascending: false }).limit(poolSize);
-  const totalQ = svc.from('users').select('id', { count: 'exact', head: true }).eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false);
+  const totalQ = svc.from('mece_ranked_members').select('id', { count: 'exact', head: true }).eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false);
   const [{ data: poolRows }, totalRes] = await Promise.all([
     excl ? poolQ.not('id', 'in', excl) : poolQ,
     excl ? totalQ.not('id', 'in', excl) : totalQ,
   ]);
   const pool = (poolRows as any[]) || [];
-  const poolSubCounts = await subCountsFor(svc, pool.map((r) => r.id));
-  const rows = gateAndSlice(pool, poolSubCounts, limit);
+  const rows = pool.slice(0, limit);
   const myPoints = (me as any)?.points ?? 0;
   const aboveQ = svc
-    .from('users').select('id', { count: 'exact', head: true }).eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false).gt('points', myPoints);
+    .from('mece_ranked_members').select('id', { count: 'exact', head: true }).eq('college_id', collegeId).eq('is_guest', false).eq('is_admin', false).gt('points', myPoints);
   const { count: aboveCount } = await (excl ? aboveQ.not('id', 'in', excl) : aboveQ);
-  const myRank = (aboveCount ?? 0) + 1;
+  const myRank = eligible.data && aboveCount != null ? aboveCount + 1 : null;
   const total = totalRes.count ?? rows.length;
   const collegeNames = await collegeNamesFor(svc, rows.map((r) => r.college_id));
-  const view = await buildView(svc, rows, userId, myRank, myPoints, total, collegeName || 'Your college', poolSubCounts, collegeNames);
+  const view = await buildView(svc, rows, userId, myRank, myPoints, total, collegeName || 'Your college', collegeNames);
   return { view, collegeName };
 }

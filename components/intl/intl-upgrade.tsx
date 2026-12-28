@@ -5,7 +5,9 @@ import { useState } from 'react';
 import Script from 'next/script';
 import Link from 'next/link';
 import { matchesPlan, signupForPlan, type IntlSelection } from '@/lib/intl-checkout';
-import { formatMoney } from '@/lib/market';
+import { OfferNotice, usePracticeAccess } from '@/components/practice-offer';
+import { friendMinor } from '@/lib/friend-pricing';
+import { formatMinor } from '@/lib/market';
 import { intlPriceFor } from '@/lib/pricing-intl';
 import { usButton } from '@/components/us/ui';
 import { useRouter } from 'next/navigation';
@@ -35,6 +37,8 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
   const period = selection?.period ?? chosenPeriod;
   const intlCurrency = selection?.currency ?? (currency === 'EUR' ? 'EUR' : 'USD');
 
+  const access = usePracticeAccess();
+  const friend = intlCurrency === 'USD' && !!access?.friend_offer;
   const purchasedPeriod: BillingPeriod | null = (() => {
     if (tier === 'free') return null;
     const started = user?.subscription_started_at ? new Date(user.subscription_started_at).getTime() : null;
@@ -58,6 +62,10 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
       router.push(selection ? signupForPlan(selection) : '/login?next=%2Fupgrade');
       return;
     }
+    if (friend && access?.plan && access.plan !== [intlCurrency,target,period].join('/')) {
+      toast.info('Your invite is reserved for ' + access.plan.split('/').join(' / ') + '. Select that option to resume.');
+      return;
+    }
     try {
       setLoading(target);
       trackAction('initiate_checkout', 'payment', `${target} ${period}`, { tier: target, period, currency: intlCurrency });
@@ -66,12 +74,18 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tier: target, period,
+          ...(friend ? {friendOffer:true} : {}),
           ...(selection ? { internationalCurrency: selection.currency } : {}),
         }),
       });
       const data = await res.json();
+      if (res.status === 409 && friend) {
+        toast.info('Refresh pricing to see your reserved plan or current offer.');
+        setLoading(null);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Failed to create order');
-      if (!matchesPlan(data, { tier: target, period, currency: intlCurrency })) {
+      if (!matchesPlan(data, { tier: target, period, currency: intlCurrency }, friend)) {
         throw new Error('The order does not match the displayed price. Reload pricing before paying.');
       }
 
@@ -140,7 +154,8 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
 
   if (selection) {
     const { tier: plan } = selection;
-    const price = formatMoney(intlPriceFor(plan, period, intlCurrency), intlCurrency);
+    const list = 100 * intlPriceFor(plan, period, intlCurrency);
+    const price = formatMinor(friend ? friendMinor(list) : list, intlCurrency);
     const included = tier === 'pro' && plan === 'lite';
     const active = tier === plan && purchasedPeriod === period;
     return (
@@ -150,6 +165,7 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
         <Link className="text-sm text-muted-foreground underline" href="/us/pricing">Change plan or currency</Link>
         <section className="mt-5 space-y-6 rounded-2xl border bg-card p-7 shadow-sm">
           <h1 className="text-2xl font-semibold tracking-tight">MECE {plan === 'pro' ? 'Pro' : 'Lite'}</h1>
+          {intlCurrency === 'USD' && <OfferNotice access={access} />}
           <div className="flex items-baseline justify-between border-b pb-5">
             <span>{period === 'quarter' ? '3 months' : '1 month'} of access</span>
             <strong className="text-xl">{price} {intlCurrency}</strong>
@@ -157,7 +173,7 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
           <p className="text-sm text-muted-foreground">One payment through Razorpay. No automatic renewal.</p>
           {currency === 'INR' && <p className="text-sm">Your account uses the India case bank. Paying in {intlCurrency} keeps that case bank. Contact team@mece.in if you need US content.</p>}
           <button type="button" className={usButton('primary', 'md', 'w-full')}
-            disabled={!!loading || included || active} onClick={() => handleUpgrade(plan)}>
+            disabled={access === undefined || !!loading || included || active} onClick={() => handleUpgrade(plan)}>
             {included ? 'Included in Pro' : active ? 'Your current plan' : loading ? 'Opening checkout...' : `Pay ${price} ${intlCurrency}`}
           </button>
         </section>
@@ -189,7 +205,10 @@ export default function IntlUpgrade({ selection }: { selection?: IntlSelection }
           </div>
         )}
 
+        {intlCurrency === 'USD' && <OfferNotice access={access} />}
         <IntlPlanCards
+          friend={friend}
+          checking={access === undefined}
           currency={intlCurrency}
           period={period}
           onPeriod={setPeriod}

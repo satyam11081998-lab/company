@@ -1,3 +1,4 @@
+import { FRIEND_OFFER, friendMinor } from '@/lib/friend-pricing';
 import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
@@ -80,7 +81,7 @@ async function servePOST(req: Request) {
     const mk = await marketForCheckout(guardDb, user.id, req);
     if (!mk.ok) {
       console.error('[order] market read failed:', mk.error);
-      return atFailure(NextResponse.json({ error: 'Could not start checkout. Please try again.' }, { status: 503 }), 83, mk.error);
+      return atFailure(NextResponse.json({ error: 'Could not start checkout. Please try again.' }, { status: 503 }), 84, mk.error);
     }
     const body = await req.json();
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
@@ -98,6 +99,10 @@ async function servePOST(req: Request) {
     let amount: number;                       // paise, computed server-side ONLY
     let notes: Record<string, string>;        // server-set; the client can inject nothing
     let couponCode = '';
+    let claim: string | undefined;
+    if (body.friendOffer && (body.friendOffer !== true || body.product || body.coupon || currency === 'EUR')) {
+      return NextResponse.json({ error: 'This invite cannot be combined with this purchase.' }, { status: 400 });
+    }
 
     // Deck Vault, real-time minute packs and coupons are India-only products,
     // priced only in rupees. International accounts are refused server-side,
@@ -200,6 +205,20 @@ async function servePOST(req: Request) {
         // notes.coupon is server-set and is the ONLY channel a coupon reaches
         // verify/webhook — the client can never inject one.
         notes.coupon = check.coupon.code;
+      } else if (body.friendOffer === true) {
+        amount = friendMinor(amount);
+        const {data: reservation, error} = await guardDb.rpc('mece_reserve_friend_order', {
+          p_user_id: user.id, p_plan: [currency, tier, period].join('/'), p_amount: amount,
+        }).maybeSingle<{claim: string; existing_order: string | null}>();
+        if (error) throw error;
+        if (!reservation?.claim) {
+          return NextResponse.json({error:'Offer unavailable. Refresh to see your reserved plan.'}, {status:409});
+        }
+        if (reservation.existing_order) {
+          return NextResponse.json({id:reservation.existing_order, currency, amount, key_id:process.env.RAZORPAY_KEY_ID});
+        }
+        claim = reservation.claim;
+        notes.friend_offer = FRIEND_OFFER;
       }
     }
 
@@ -219,6 +238,9 @@ async function servePOST(req: Request) {
     try {
       order = await instance.orders.create(options);
     } catch (e) {
+      if (claim) {
+        await guardDb.from('mece_friend_orders').delete().eq('user_id',user.id).eq('reservation',claim).is('order_id',null);
+      }
       if (currency !== 'INR') {
         // Most likely cause: International Payments not yet activated on the
         // Razorpay account (Dashboard → Settings → International payments).
@@ -226,13 +248,19 @@ async function servePOST(req: Request) {
         return atFailure(NextResponse.json(
           { error: 'International checkout is temporarily unavailable. Please try again later or email team@mece.in.' },
           { status: 503 },
-        ), 226, e);
+        ), 248, e);
       }
       throw e;
     }
 
     if (!order?.id || order.currency !== currency || Number(order.amount) !== amount) {
-      return atFailure(NextResponse.json({ error: 'Payment provider returned an unexpected order.' }, { status: 502 }), 235);
+      return atFailure(NextResponse.json({ error: 'Payment provider returned an unexpected order.' }, { status: 502 }), 257);
+    }
+
+    if (claim) {
+      const bound = await guardDb.from('mece_friend_orders').update({order_id:order.id})
+        .eq('user_id',user.id).eq('reservation',claim).is('order_id',null).select('order_id').single();
+      if (bound.error || bound.data?.order_id !== order.id) throw new Error('Could not reserve checkout');
     }
 
     // Log the attempt (audit trail + the counter the abuse guard reads above).
@@ -271,7 +299,7 @@ async function servePOST(req: Request) {
     return atFailure(NextResponse.json(
       { error: 'Failed to create payment order' },
       { status: 500 }
-    ), 271, error);
+    ), 299, error);
   }
 }
 

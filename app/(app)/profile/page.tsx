@@ -1,3 +1,4 @@
+import { Friends } from '@/components/practice-offer';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getCachedAuthUser, getCachedUserRow } from '@/lib/supabase/auth-cached';
@@ -52,6 +53,7 @@ export default async function ProfilePage() {
         <div className="mb-4 flex justify-end">
           <SignOutButton variant="standalone" />
         </div>
+        {!authUser.is_anonymous && <Friends />}
         {!authUser.is_anonymous && <PracticeReminders/>}
         <ProfileClient
           user={userRow}

@@ -4,6 +4,7 @@ import { studentError, paymentError } from '@/lib/user-errors';
 import React, { useState } from "react";
 import Script from "next/script";
 import { Check, Star, Zap, ShieldCheck, Sparkles, Minus, Ticket, X } from "lucide-react";
+import { OfferNotice, usePracticeAccess } from '@/components/practice-offer';
 import { useUser } from "@/components/user-context";
 import TeamsContactBanner from "@/components/teams-contact-banner";
 import { toast } from "sonner";
@@ -42,6 +43,8 @@ export default function UpgradePage() {
   const trackAction = useTrackAction();
   const [loading, setLoading] = useState<string | null>(null);
   const [period, setPeriod] = useState<BillingPeriod>("monthly");
+  const access = usePracticeAccess();
+  const friend = !!access?.friend_offer;
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
 
   const handleUpgrade = async (target: "lite" | "pro") => {
@@ -55,6 +58,10 @@ export default function UpgradePage() {
     // Pro coupon and then clicking Lite must not error the Lite purchase.
     const activeCoupon = coupon && couponCoversTier(coupon.tierScope, target) ? coupon : null;
 
+    if (friend && access?.plan && access.plan !== ['INR',target,period].join('/')) {
+      toast.info('Your invite is reserved for ' + access.plan.split('/').join(' / ') + '. Select that option to resume.');
+      return;
+    }
     try {
       setLoading(target);
       trackAction('initiate_checkout', 'payment', `${target} ${period}`, { tier: target, period });
@@ -64,17 +71,25 @@ export default function UpgradePage() {
         body: JSON.stringify({
           tier: target,
           period,
-          ...(activeCoupon ? { coupon: activeCoupon.code } : {}),
+          ...(friend ? { friendOffer:true } : {}),
+          ...(activeCoupon && !friend ? { coupon: activeCoupon.code } : {}),
         }),
       });
 
       const data = await res.json();
+      if (res.status === 409 && friend) {
+        toast.info('Refresh pricing to see your reserved plan or current offer.');
+        setLoading(null);
+        return;
+      }
 
       if (!res.ok) {
         throw new Error(data.error || "Failed to create order");
       }
 
-      if (data.currency !== 'INR') {
+      const pct = friend ? 20 : activeCoupon?.pct;
+      const expected = pct ? discountedPaise(target, period, pct) : priceFor(target,period) * 100;
+      if (data.currency !== 'INR' || Number(data.amount) !== expected) {
         throw new Error("Currency changed. Please reload pricing before paying.");
       }
 
@@ -261,7 +276,8 @@ export default function UpgradePage() {
         </div>
 
         {/* Coupon code (Deck Vault Rewards & co.) */}
-        <CouponBox coupon={coupon} onChange={setCoupon} />
+        <OfferNotice access={access} />
+        {!friend && <CouponBox coupon={coupon} onChange={setCoupon} />}
 
         {/* Pricing Cards — Free / Lite / Pro */}
         <div className="grid md:grid-cols-3 gap-5 items-stretch">
@@ -283,13 +299,15 @@ export default function UpgradePage() {
               <ul className="space-y-3">
                 <FeatureItem text="Full Learn & Casebook library" />
                 <FeatureItem text="Today's daily case & guesstimate" />
+                <FeatureItem text="2 lifetime Learning starts within Free access" />
+                <FeatureItem text="+1 bank case and +1 sizing question once" />
                 {/* Named explicitly. All of this was always free and none of it
                     is being moved behind the paywall — saying so here is what
                     stops the new Pro figures reading as a takeaway. */}
-                <FeatureItem text="Full scored feedback — scorecard, where your marks went, the three approaches" />
+                <FeatureItem text="Interview scorecard and a written review in both modes" />
                 <FeatureItem text="Every conversation you've had, kept and re-readable" />
                 <FeatureItem text="Leaderboard & badges" />
-                <FeatureItem muted text="No extra bank practice" cross />
+                <FeatureItem muted text="No retries on Free" cross />
                 <FeatureItem muted text="No re-attempts or GD briefs" cross />
                 <FeatureItem muted text="No worked case figures" cross />
               </ul>
@@ -311,7 +329,7 @@ export default function UpgradePage() {
                 {isCurrentPlan("lite") && <CurrentTag />}
               </div>
               <p className="text-xs text-muted-foreground">Practise beyond the daily pair.</p>
-              <PriceBlock tier="lite" period={period} coupon={coupon} />
+              <PriceBlock tier="lite" period={period} coupon={friend ? {code:"Friend invite",pct:20,tierScope:"any"} : coupon} />
             </div>
             <div className="p-6 flex-1 flex flex-col justify-between gap-8">
               <ul className="space-y-3">
@@ -321,14 +339,15 @@ export default function UpgradePage() {
                 </li>
                 <FeatureItem text="2 extra cases & guesstimates / day" />
                 <FeatureItem text="Unlimited re-attempts" />
+              <FeatureItem text="Guided Learning on every available case" />
                 <FeatureItem text="GD Briefs unlocked" />
-                <FeatureItem text="12 interviewer hints per case" />
+                <FeatureItem text="12 clarifying questions per case" />
                 <FeatureItem muted text="No bookmarks or cheat-sheet" cross />
                 <FeatureItem muted text="No worked case figures" cross />
               </ul>
               <button
                 onClick={() => handleUpgrade("lite")}
-                disabled={loading !== null || current === "pro" || isCurrentPlan("lite")}
+                disabled={access === undefined || loading !== null || current === "pro" || isCurrentPlan("lite")}
                 className="w-full h-10 text-sm font-semibold rounded-md border border-border flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-50 mt-auto"
               >
                 {current === "pro"
@@ -358,7 +377,7 @@ export default function UpgradePage() {
                 {isCurrentPlan("pro") && <CurrentTag />}
               </div>
               <p className="text-xs text-muted-foreground">Unlimited practice and scored prep.</p>
-              <PriceBlock tier="pro" period={period} coupon={coupon} />
+              <PriceBlock tier="pro" period={period} coupon={friend ? {code:"Friend invite",pct:20,tierScope:"any"} : coupon} />
             </div>
             <div className="p-6 flex-1 flex flex-col justify-between gap-8 bg-primary/[0.01]">
               <ul className="space-y-3">
@@ -369,7 +388,7 @@ export default function UpgradePage() {
                 <FeatureItem text="Worked case figures — the profit bridge, the 2×2 and the driver tree behind every case you solve, drawn from its own numbers" />
                 <FeatureItem text="CV Pointer Lab — strict-fit resume bullet writer (free)" />
                 <FeatureItem text="Unlimited practice bank" />
-                <FeatureItem text="20 interviewer hints per case & model Q&A" />
+                <FeatureItem text="20 clarifying questions per case & model Q&A" />
                 <FeatureItem text="Bookmarks & personal cheat-sheet" />
                 <FeatureItem text="Interviewer simulator" />
                 {/* Voice is the only Pro feature a candidate cannot get by
@@ -383,7 +402,7 @@ export default function UpgradePage() {
               </ul>
               <button
                 onClick={() => handleUpgrade("pro")}
-                disabled={loading !== null || isCurrentPlan("pro")}
+                disabled={access === undefined || loading !== null || isCurrentPlan("pro")}
                 className="w-full bg-primary text-white hover:bg-primary-hover h-10 text-sm font-semibold rounded-md flex items-center justify-center transition-colors shadow-sm disabled:opacity-50 mt-auto"
               >
                 {isCurrentPlan("pro")
@@ -413,7 +432,7 @@ function PriceBlock({
 }) {
   const applies = !!coupon && couponCoversTier(coupon.tierScope, tier);
   const finalInr = applies
-    ? Math.round(discountedPaise(tier, period, coupon!.pct) / 100)
+    ? discountedPaise(tier, period, coupon!.pct) / 100
     : priceFor(tier, period);
 
   return (
@@ -425,13 +444,13 @@ function PriceBlock({
           </span>
         )}
         <span className={`font-mono text-3xl font-bold tabular-nums tracking-tight ${applies ? "text-primary" : "text-foreground"}`}>
-          ₹{finalInr.toLocaleString("en-IN")}
+          ₹{finalInr.toLocaleString('en-IN', {minimumFractionDigits: Number.isInteger(finalInr) ? 0 : 2})}
         </span>
         <span className="text-xs text-muted-foreground">{BILLING_PERIOD_SUFFIX[period]}</span>
       </div>
       {applies && (
         <p className="mt-1 text-[11px] font-semibold text-success">
-          {coupon!.pct}% off applied — coupon {coupon!.code}
+          {coupon!.pct}% off applied with {coupon!.code}
         </p>
       )}
       {period !== "monthly" && !applies && (

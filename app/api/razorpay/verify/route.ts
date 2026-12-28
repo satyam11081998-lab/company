@@ -1,3 +1,4 @@
+import { friendExpected } from '@/lib/friend-pricing';
 import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
@@ -61,7 +62,7 @@ async function servePOST(req: Request) {
       return atFailure(NextResponse.json(
         { error: 'Payments are temporarily unavailable. Please try again later.' },
         { status: 503 },
-      ), 61);
+      ), 62);
     }
 
     const body = await req.json();
@@ -147,7 +148,7 @@ async function servePOST(req: Request) {
           );
           if (error) {
             console.error('[verify] vault grant failed:', error);
-            return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 150, error);
+            return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 151, error);
           }
           return NextResponse.json({ success: true, product: 'vault' });
         }
@@ -169,7 +170,7 @@ async function servePOST(req: Request) {
         // 23505 = already owned (unique user_id+skeleton_id or payment_id) → idempotent success.
         if (error && (error as { code?: string }).code !== '23505') {
           console.error('[verify] deck grant failed:', error);
-          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 172, error);
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 173, error);
         }
         return NextResponse.json({ success: true, product: 'deck' });
       }
@@ -222,7 +223,7 @@ async function servePOST(req: Request) {
             return NextResponse.json({ success: true, alreadyProcessed: true });
           }
           console.error('[verify] rt_pack ledger failed:', ledgerErr);
-          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 225, ledgerErr);
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 226, ledgerErr);
         }
         const { data: bal } = await db.from('realtime_credits')
           .select('purchased_remaining, included_remaining, included_period_start')
@@ -236,7 +237,7 @@ async function servePOST(req: Request) {
         }, { onConflict: 'user_id' });
         if (creditErr) {
           console.error('[verify] rt_pack credit failed:', creditErr);
-          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 239, creditErr);
+          return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 240, creditErr);
         }
         return NextResponse.json({ success: true, product: 'rt_pack', minutes });
       }
@@ -265,8 +266,8 @@ async function servePOST(req: Request) {
         return NextResponse.json({ error: 'Unsupported order currency' }, { status: 400 });
       }
       const listPaise = listMinor(tier, period, currency);
-      let expectedPaise = listPaise;
-      if (couponCode && currency !== 'INR') {
+      let expectedPaise = friendExpected(listPaise, currency, order.notes.friend_offer, couponCode);
+      if (expectedPaise < 0 || (couponCode && currency !== 'INR')) {
         // /order never attaches a coupon to a non-INR order; one here was not made by us.
         return NextResponse.json({ error: 'The coupon on this order is not valid' }, { status: 400 });
       }
@@ -356,7 +357,7 @@ async function servePOST(req: Request) {
 
       if (updateError || !updatedRows || updatedRows.length === 0) {
         console.error("Failed to update user tier in DB:", updateError);
-        return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 359, updateError);
+        return atFailure(NextResponse.json({ error: 'Database update failed' }, { status: 500 }), 360, updateError);
       }
 
       // Insert payment record for audit trail (use the actual paid amount).
@@ -471,7 +472,7 @@ async function servePOST(req: Request) {
     return atFailure(NextResponse.json(
       { error: 'Failed to verify payment' },
       { status: 500 }
-    ), 471, err);
+    ), 472, err);
   }
 }
 

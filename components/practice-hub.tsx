@@ -239,7 +239,7 @@ export default function PracticeHub({ canPersonalize, cases, attemptedCaseIds = 
                 )}
                 <div className="mt-auto pt-4 border-t flex justify-between items-center">
                    <div className="flex items-center gap-2">
-                     <span className="text-small text-muted-foreground">Scored by MECE</span>
+                     <span className="text-small text-muted-foreground">Interview scores and guided Learning</span>
                    </div>
                    <Link href={`/cases/${c.id}`} className="text-small font-medium text-primary hover:underline">{attemptedSet.has(c.id) ? 'Retry' : 'Practice'} &rarr;</Link>
                 </div>

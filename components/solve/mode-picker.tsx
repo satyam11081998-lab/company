@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { usePracticeAccess } from '@/components/practice-offer';
 import { memo } from 'react';
 import { Check, X } from 'lucide-react';
 import type { AttemptMode } from '@/lib/interview-api';
@@ -24,6 +26,10 @@ import type { AttemptMode } from '@/lib/interview-api';
 
 export interface ModePickerProps {
   caseTitle: string;
+  caseId: string;
+  brief: string;
+  tier: string;
+  guest: boolean;
   onChoose: (mode: AttemptMode) => void;
   busy?: boolean;
 }
@@ -34,19 +40,15 @@ interface Row {
 }
 
 const INTERVIEW: Row[] = [
-  { yes: true, text: 'Answers every factual question you ask' },
-  { yes: true, text: 'Pushes on the assumption that would change your answer' },
-  { yes: false, text: 'No hints, no structure, no corrected figures' },
-  { yes: false, text: 'No praise — not even "you\'re on the right track"' },
-  { yes: true, text: 'Scored, ranked, and counts toward your points' },
+  { yes: true, text: 'Defend your assumptions under follow-up questions' },
+  { yes: true, text: 'Get a score and a detailed review' },
+  { yes: false, text: 'No coaching during the interview' },
 ];
 
 const WHITEBOARD: Row[] = [
-  { yes: true, text: 'Works the problem with you, one rung of help at a time' },
-  { yes: true, text: 'Draws your structure beside the conversation as you talk' },
-  { yes: true, text: 'Teaches the reusable move, not this case\'s number' },
-  { yes: false, text: 'No score, no percentile, no ranking' },
-  { yes: false, text: 'Earns no points or badges' },
+  { yes: true, text: 'Get hints and see your reasoning take shape on a map' },
+  { yes: true, text: 'Compare your wording with a stronger answer' },
+  { yes: false, text: 'No score, points or ranking' },
 ];
 
 function Option({
@@ -93,7 +95,11 @@ function Option({
   );
 }
 
-function ModePickerImpl({ caseTitle, onChoose, busy }: ModePickerProps) {
+function ModePickerImpl({ caseTitle, caseId, brief, tier, guest, onChoose, busy }: ModePickerProps) {
+  const access = usePracticeAccess(caseId);
+  const free = tier === 'free';
+  const capped = free && access?.remaining === 0 && !access.resume;
+  const quota = tier === 'pro' ? 20 : free ? 7 : 12;
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:py-14">
       <p className="text-micro font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -103,33 +109,43 @@ function ModePickerImpl({ caseTitle, onChoose, busy }: ModePickerProps) {
         How do you want to <span className="text-primary">run this one</span>?
       </h1>
       <p className="mt-3 max-w-xl text-body text-muted-foreground">
-        You cannot switch once you start — taking the help and then claiming the rank would make
-        the rank meaningless. Pick either; you can run the same case again in the other mode.
+        Your mode stays fixed for this attempt. Only your first scored Interview on this question earns points.
       </p>
+      <details className="mt-4 rounded-lg border border-border bg-card p-4 text-small">
+        <summary className="cursor-pointer font-semibold">Read the brief and practice limits</summary>
+        <p className="my-3 whitespace-pre-line">{brief}</p>
+        <p>{quota} clarifying questions on a new attempt. Multiple questions in one message can count separately. After that, state your assumptions. The conversation holds up to {guest ? 40 : 200} messages including replies.</p>
+      </details>
 
       {/* Equal-width columns (§C). */}
       <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Option
           name="Interview"
-          blurb="A real interviewer, evaluating you. This is the one that counts."
+          blurb="Test yourself under interview conditions."
           rows={INTERVIEW}
           cta={busy ? 'Starting…' : 'Start the interview'}
           onPick={() => onChoose('interview')}
           busy={busy}
         />
-        <Option
+        {capped ? <div className="rounded-xl border border-border bg-card p-6">
+          <h2 className="text-h3 font-semibold">Keep practising with guidance</h2>
+          <p className="my-3 text-small">You have used your free Learning starts. Interview is still available within your usual limits.</p>
+          <p className="mb-4 text-small">Lite adds guided practice and unlimited retries. Pro unlocks the full case bank and worked case figures.</p>
+          <Link className="inline-block rounded-lg bg-primary px-4 py-2 font-semibold text-white" href={guest ? '/signup' : '/upgrade'}>{guest ? 'Create an account' : 'Compare Lite and Pro'}</Link>
+          {!guest && <Link className="mt-4 block text-small font-semibold underline" href="/profile">Earn a start with a friend</Link>}
+        </div> : <Option
           name="Learning mode"
-          blurb="Work it out in the open, with your thinking drawn as you go."
+          blurb={access?.resume ? 'Continue your saved attempt without using another start.' : free
+            ? access ? access.remaining + ' free Learning start' + (access.remaining === 1 ? '' : 's') + ' left across cases and sizing.' : 'Two lifetime starts within Free access, plus earned bonuses.'
+            : 'Included with your plan on every available question.'}
           rows={WHITEBOARD}
-          cta={busy ? 'Starting…' : 'Start learning mode'}
+          cta={busy ? 'Starting…' : access?.resume ? 'Resume Learning' : 'Start learning mode'}
           onPick={() => onChoose('whiteboard')}
-          busy={busy}
-        />
+          busy={busy || (free && access === undefined)}
+        />}
       </div>
-
       <p className="mt-6 text-small text-muted-foreground">
-        New to this case? Learning mode is where you learn it. Come back and sit the Interview
-        when you want the number.
+        {free ? 'Free includes two lifetime Learning starts within your case and sizing allowance. Starting uses one, even if you leave early. Resuming is free.' : 'Try Learning first, then return for an Interview to test what stuck.'}
       </p>
     </div>
   );

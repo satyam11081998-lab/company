@@ -524,7 +524,7 @@ export function MeasureSection() {
             id="measure-title"
             eyebrow="How you're scored"
             title={<>Track your improvement<Dot /></>}
-            lead="Every case is scored out of 100 on the six things interviewers weigh, with written evidence for each mark and a worked solution. Market sizing answers also get an arithmetic check."
+            lead="Interview mode gives you a score out of 100 and written feedback. Learning mode gives you guidance and a review without a score or rank. Market sizing answers also get an arithmetic check."
           />
           <ul className="mt-8 space-y-3.5">
             {[

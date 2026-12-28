@@ -1,3 +1,4 @@
+import { friendExpected } from '@/lib/friend-pricing';
 import { withIncident, reportServerIncident } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
@@ -151,8 +152,8 @@ async function servePOST(req: Request) {
         const couponCode = typeof notes.coupon === 'string' ? notes.coupon : '';
         let couponRow: CouponRow | null = null;
         const listPaise = listMinor(tier, period, currency);
-        let expectedPaise = listPaise;
-        if (couponCode && currency !== 'INR') {
+        let expectedPaise = friendExpected(listPaise, currency, notes.friend_offer, couponCode);
+        if (expectedPaise < 0 || (couponCode && currency !== 'INR')) {
           await reportServerIncident('/api/razorpay/webhook','POST','partial','coupon on non-INR order',undefined,undefined,{order:order.id,payment:paymentId});
           return NextResponse.json({ ok: false, reason: 'coupon on non-INR order' }, { status: 200 });
         }

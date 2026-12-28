@@ -282,7 +282,7 @@ interface State {
   replyText: string;
   guided: number; // guided total, carried into round 2
   r2Text: string;
-  r2Score: number | null;
+  showChecklist: boolean;
 }
 
 type Action =
@@ -294,7 +294,7 @@ type Action =
   | { type: 'reset' }
   | { type: 'round2' }
   | { type: 'setR2'; text: string }
-  | { type: 'scoreR2' };
+  | { type: 'revealChecklist' };
 
 const zero6 = () => [0, 0, 0, 0, 0, 0];
 
@@ -302,7 +302,7 @@ function freshPlay(mode: Mode): State {
   return {
     mode, phase: 'play', stepIdx: 0, acc: zero6(), craft: 0, picks: [],
     ownOpen: false, ownText: '', replyAt: null, replyText: '',
-    guided: 0, r2Text: '', r2Score: null,
+    guided: 0, r2Text: '', showChecklist: false,
   };
 }
 
@@ -360,14 +360,11 @@ function reducer(state: State, action: Action): State {
       return { ...state, acc, craft, stepIdx: nextIdx, picks: [], ownText: '', ownOpen: false, replyAt, replyText };
     }
     case 'round2':
-      return { ...state, phase: 'round2', r2Text: '', r2Score: null };
+      return { ...state, phase: 'round2', r2Text: '', showChecklist: false };
     case 'setR2':
       return { ...state, r2Text: action.text };
-    case 'scoreR2': {
-      const len = state.r2Text.trim().length;
-      const factor = len > 320 ? 0.98 : len > 180 ? 0.86 : len > 90 ? 0.72 : 0.55;
-      return { ...state, r2Score: Math.max(20, Math.round(state.guided * factor)) };
-    }
+    case 'revealChecklist':
+      return { ...state, showChecklist: true };
     default:
       return state;
   }
@@ -595,7 +592,7 @@ export default function InterviewSim({ today, caseId = null, guesstimateId = nul
                 onClick={() => dispatch({ type: 'advance', steps })}
                 className={tile ? 'inline-flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-[8px] bg-primary px-5 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-45' : 'btn-primary min-w-[130px] disabled:opacity-45'}
               >
-                {isLast ? 'Score me' : step.kind === 'multi' ? 'Ask' : 'Next'}
+                {isLast ? 'See example review' : step.kind === 'multi' ? 'Ask' : 'Next'}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
@@ -620,13 +617,12 @@ export default function InterviewSim({ today, caseId = null, guesstimateId = nul
         {s.phase === 'round2' && (
           <Round2
             tile={tile}
-            guided={s.guided}
             text={s.r2Text}
-            score={s.r2Score}
+            showChecklist={s.showChecklist}
             starting={starting}
             onStartReal={startReal}
             onText={(t) => dispatch({ type: 'setR2', text: t })}
-            onScore={() => dispatch({ type: 'scoreR2' })}
+            onReveal={() => dispatch({ type: 'revealChecklist' })}
           />
         )}
       </div>
@@ -742,13 +738,12 @@ function Result({
 /* ─────────────────────────── round 2 view ─────────────────────────── */
 
 function Round2({
-  tile = false, guided, text, score, starting, onStartReal, onText, onScore,
+  tile = false, text, showChecklist, starting, onStartReal, onText, onReveal,
 }: {
   tile?: boolean;
-  guided: number; text: string; score: number | null;
-  starting: boolean; onStartReal: () => void; onText: (t: string) => void; onScore: () => void;
+  text: string; showChecklist: boolean;
+  starting: boolean; onStartReal: () => void; onText: (t: string) => void; onReveal: () => void;
 }) {
-  const delta = score === null ? 0 : score - guided;
   return (
     <div>
       <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-primary">Round 2 · Free-form</div>
@@ -762,43 +757,27 @@ function Round2({
         className="mt-3 min-h-[120px] w-full resize-y rounded-xl border border-border bg-card px-3 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/40"
       />
       <div className="mt-3.5 flex items-center justify-between gap-3">
-        <span className="text-[11.5px] text-muted-foreground">This is what the real room feels like.</span>
-        <button type="button" disabled={text.trim().length < 20 || score !== null} onClick={onScore} className={tile ? `${SQ_PRIMARY} min-w-[130px] disabled:opacity-45` : 'btn-primary min-w-[130px] disabled:opacity-45'}>
-          Score round 2
+        <span className="text-[11.5px] text-muted-foreground">Self-review only. Your draft stays on this page.</span>
+        <button type="button" disabled={text.trim().length < 20 || showChecklist} onClick={onReveal} className={tile ? `${SQ_PRIMARY} min-w-[130px] disabled:opacity-45` : 'btn-primary min-w-[130px] disabled:opacity-45'}>
+          Check my reasoning
         </button>
       </div>
 
-      {score !== null && (
+      {showChecklist && (
         <div className="mt-4 grid gap-2.5">
-          <CompareBar label="Guided" value={guided} tone="neutral" />
-          <CompareBar label="Free-form" value={score} tone={delta >= 0 ? 'good' : 'warn'} />
-          <div className={`flex gap-2 rounded-lg px-3 py-2.5 text-[12.5px] leading-snug ${delta >= 0 ? 'bg-emerald-500/10' : 'bg-amber-500/10'}`}>
-            <span className={`font-mono font-extrabold ${delta >= 0 ? 'text-emerald-600' : 'text-amber-600'}`}>{delta >= 0 ? '+' : '→'}</span>
-            <span>
-              {delta >= 0
-                ? `You beat your guided run by ${delta} — you can build the structure yourself.`
-                : `You dropped ${-delta} without the options. That gap is your prep list — exactly what members train away.`}
-            </span>
-          </div>
+          <h3 className="text-small font-semibold">Read your answer back</h3>
+          {['Did you name the decision and the constraint?', 'Can you explain the units in every calculation?', 'What would change your recommendation?'].map(question => (
+            <label key={question} className="flex items-start gap-2 rounded-lg border border-border p-3 text-small">
+              <input type="checkbox" className="mt-1 accent-primary" /> {question}
+            </label>
+          ))}
+          <p className="text-small text-muted-foreground">Edit your draft above. Choose Interview on a live case for a score.</p>
           <button type="button" onClick={onStartReal} disabled={starting} className={tile ? `${SQ_PRIMARY} mt-1` : 'btn-primary mt-1 justify-center disabled:opacity-60'}>
             {starting ? 'Starting…' : 'Take today’s case for real'}
             {!starting && <ArrowRight className="h-4 w-4" />}
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function CompareBar({ label, value, tone }: { label: string; value: number; tone: 'neutral' | 'good' | 'warn' }) {
-  const color = tone === 'good' ? 'bg-emerald-600' : tone === 'warn' ? 'bg-amber-500' : 'bg-primary';
-  return (
-    <div className="grid grid-cols-[120px_1fr_40px] items-center gap-2.5">
-      <span className="text-[12px] font-semibold">{label}</span>
-      <span className="h-[7px] overflow-hidden rounded-full bg-muted">
-        <span className={`block h-full rounded-full ${color} transition-[width] duration-700`} style={{ width: `${value}%` }} />
-      </span>
-      <span className="text-right font-mono text-[12px] font-semibold text-muted-foreground tabular-nums">{value}</span>
     </div>
   );
 }

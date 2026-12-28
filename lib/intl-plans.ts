@@ -26,9 +26,10 @@ export const INTL_PLAN_COPY: Record<'free' | 'lite' | 'pro', { tagline: string; 
     tagline: 'Build a daily case habit at no cost.',
     lines: [
       { text: "Today's daily case & market sizing question" },
+      { text: '2 lifetime Learning starts within Free access' },
       { text: '+1 bank case & +1 market sizing question (one-time)' },
       { text: `AI interviewer — ${INTL_CLARIFICATIONS.free} clarifying questions per case` },
-      { text: 'Scored feedback on 6 dimensions + a worked solution' },
+      { text: 'Interview scores and a written review in either mode' },
       { text: 'Every conversation kept and re-readable' },
       { text: 'Leaderboard & streaks' },
       { text: 'No re-attempts', muted: true, cross: true },
@@ -39,6 +40,7 @@ export const INTL_PLAN_COPY: Record<'free' | 'lite' | 'pro', { tagline: string; 
     lines: [
       { text: '2 extra cases & 2 extra market sizing questions every day' },
       { text: 'Unlimited re-attempts' },
+      { text: 'Guided Learning on every available case' },
       { text: `${INTL_CLARIFICATIONS.lite} clarifying questions per case` },
       { text: 'Full attempt history & transcripts' },
       { text: 'No worked case figures', muted: true, cross: true },
@@ -51,6 +53,7 @@ export const INTL_PLAN_COPY: Record<'free' | 'lite' | 'pro', { tagline: string; 
       { text: `${INTL_CLARIFICATIONS.pro} clarifying questions per case` },
       { text: 'Worked case figures on every result — profit bridge, driver tree, 2x2' },
       { text: 'Unlimited re-attempts' },
+      { text: 'Guided Learning on every available case' },
     ],
   },
 };

@@ -1,4 +1,5 @@
 import { withIncident, atFailure, reportServerIncident } from '@/lib/server-incidents';
+import { acceptVisit } from '@/lib/friend-invite';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { validateOnboarding, type OnboardingFormData } from '@/lib/types-onboarding';
@@ -67,7 +68,7 @@ async function servePOST(req: Request) {
       return atFailure(NextResponse.json(
         { error: 'Something went wrong. Please try again in a moment.' },
         { status: 500 },
-      ), 67, error);
+      ), 68, error);
     }
 
     // ── Welcome email ──────────────────────────────────────────────────
@@ -134,13 +135,16 @@ async function servePOST(req: Request) {
       /* never block a successful signup on an alert */
     }
 
+    if (user.email_confirmed_at && !user.is_anonymous) {
+      await acceptVisit(user.id).catch(e => reportServerIncident('/api/onboarding/complete','POST','partial','Link invitation',e));
+    }
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     console.error('onboarding/complete fatal', err);
     return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    ), 140, err);
+    ), 144, err);
   }
 }
 

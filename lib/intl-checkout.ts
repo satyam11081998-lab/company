@@ -1,3 +1,4 @@
+import { friendMinor } from './friend-pricing';
 import type { BillingPeriod } from './billing';
 import { intlPriceFor } from './pricing-intl';
 
@@ -34,7 +35,10 @@ export function checkoutCurrency(
 export function matchesPlan(
   order: { currency?: unknown; amount?: unknown; id?: unknown },
   { tier, period, currency }: IntlSelection,
+  friend = false,
 ) {
+  const list = 100 * intlPriceFor(tier, period, currency);
+  if (friend && currency !== 'USD') return false;
   return typeof order?.id === 'string' && order.id.startsWith('order_') &&
-    order.currency === currency && Number(order.amount) === 100 * intlPriceFor(tier, period, currency);
+    order.currency === currency && Number(order.amount) === (friend ? friendMinor(list) : list);
 }

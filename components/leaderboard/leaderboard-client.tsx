@@ -204,7 +204,11 @@ function BoardView({ view, userId, unit }: { view: LeaderboardView; userId: stri
 
   return (
     <div className="space-y-6 animate-slide-up">
-      <StandingCard view={view} unit={unit} />
+      {view.you ? <StandingCard view={view} unit={unit} /> : (
+        <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          Your standing appears after three scored submissions. Learning sessions stay off the leaderboard.
+        </p>
+      )}
       {view.rows.length === 0 && (
         <div className="ui-card p-10 text-center">
           <Trophy className="mx-auto h-10 w-10 text-primary/30" />

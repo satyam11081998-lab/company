@@ -12,7 +12,8 @@ import {
   intlPerMonthEquivalent as perMonthEquivalent,
   intlPeriodSavingPct as periodSavingPct,
 } from '@/lib/pricing-intl';
-import { formatMoney, type Currency } from '@/lib/market';
+import { friendMinor } from '@/lib/friend-pricing';
+import { formatMinor, formatMoney, type Currency } from '@/lib/market';
 import { INTL_PLAN_COPY, type PlanLine } from '@/lib/intl-plans';
 
 /**
@@ -31,6 +32,8 @@ export default function IntlPlanCards({
   loading = null,
   current = 'free',
   currentPeriod = null,
+  friend = false,
+  checking = false,
 }: {
   currency: Exclude<Currency, 'INR'>;
   period: BillingPeriod;
@@ -40,6 +43,8 @@ export default function IntlPlanCards({
   loading?: string | null;
   current?: 'free' | 'lite' | 'pro';
   currentPeriod?: BillingPeriod | null;
+  friend?: boolean;
+  checking?: boolean;
 }) {
   const isCurrent = (t: 'free' | 'lite' | 'pro') =>
     t === current && (t === 'free' || (currentPeriod !== null && currentPeriod === period));
@@ -108,7 +113,7 @@ export default function IntlPlanCards({
               {mode === 'checkout' && isCurrent('lite') && <CurrentTag />}
             </div>
             <p className="text-xs text-muted-foreground">{INTL_PLAN_COPY.lite.tagline}</p>
-            <PriceBlock tier="lite" period={period} currency={currency} />
+            <PriceBlock friend={friend} tier="lite" period={period} currency={currency} />
           </div>
           <div className="flex flex-1 flex-col justify-between gap-8 p-7">
             <div>
@@ -123,10 +128,10 @@ export default function IntlPlanCards({
               <button
                 type="button"
                 onClick={() => onUpgrade?.('lite')}
-                disabled={loading !== null || current === 'pro' || isCurrent('lite')}
+                disabled={checking || loading !== null || current === 'pro' || isCurrent('lite')}
                 className={usButton('secondary', 'md', 'mt-auto w-full')}
               >
-                {current === 'pro' ? 'Included in Pro' : isCurrent('lite') ? 'Your current plan' : loading === 'lite' ? 'Opening checkout…' : `Get Lite · ${formatMoney(priceFor('lite', period, currency), currency)}`}
+                {current === 'pro' ? 'Included in Pro' : isCurrent('lite') ? 'Your current plan' : loading === 'lite' ? 'Opening checkout…' : `Get Lite · ${planPrice('lite', period, currency, friend)}`}
               </button>
             )}
           </div>
@@ -141,7 +146,7 @@ export default function IntlPlanCards({
               {mode === 'checkout' && isCurrent('pro') && <CurrentTag />}
             </div>
             <p className="text-xs text-muted-foreground">{INTL_PLAN_COPY.pro.tagline}</p>
-            <PriceBlock tier="pro" period={period} currency={currency} />
+            <PriceBlock friend={friend} tier="pro" period={period} currency={currency} />
           </div>
           <div className="flex flex-1 flex-col justify-between gap-8 p-7">
             <div>
@@ -156,10 +161,10 @@ export default function IntlPlanCards({
               <button
                 type="button"
                 onClick={() => onUpgrade?.('pro')}
-                disabled={loading !== null || isCurrent('pro')}
+                disabled={checking || loading !== null || isCurrent('pro')}
                 className={usButton('primary', 'md', 'mt-auto w-full')}
               >
-                {isCurrent('pro') ? 'Your current plan' : loading === 'pro' ? 'Opening checkout…' : current === 'pro' ? `Extend · ${formatMoney(priceFor('pro', period, currency), currency)}` : `Get Pro · ${formatMoney(priceFor('pro', period, currency), currency)}`}
+                {isCurrent('pro') ? 'Your current plan' : loading === 'pro' ? 'Opening checkout…' : current === 'pro' ? `Extend · ${planPrice('pro', period, currency, friend)}` : `Get Pro · ${planPrice('pro', period, currency, friend)}`}
               </button>
             )}
           </div>
@@ -173,17 +178,22 @@ export default function IntlPlanCards({
   );
 }
 
-function PriceBlock({ tier, period, currency }: { tier: 'lite' | 'pro'; period: BillingPeriod; currency: Exclude<Currency, 'INR'> }) {
+function planPrice(tier:'lite'|'pro', period:BillingPeriod, currency:Exclude<Currency,'INR'>, friend:boolean) {
+  const list = 100 * priceFor(tier, period, currency);
+  return formatMinor(friend ? friendMinor(list) : list, currency);
+}
+
+function PriceBlock({ tier, period, currency, friend }: { friend:boolean; tier: 'lite' | 'pro'; period: BillingPeriod; currency: Exclude<Currency, 'INR'> }) {
   const per = perMonthEquivalent(tier, period, currency);
   return (
     <div className="mt-6">
       <div className="flex items-baseline gap-1">
         <span className="text-[34px] font-semibold tracking-tight text-foreground tnum">
-          {formatMoney(priceFor(tier, period, currency), currency)}
+          {planPrice(tier, period, currency, friend)}
         </span>
         <span className="text-xs text-muted-foreground">{BILLING_PERIOD_SUFFIX[period]}</span>
       </div>
-      {period !== 'monthly' && (
+      {!friend && period !== 'monthly' && (
         <p className="mt-1 text-[11px] text-muted-foreground">
           ≈ {currency === 'USD' ? '$' : '€'}
           {per.toFixed(Number.isInteger(per) ? 0 : 2)}/mo · save {periodSavingPct(tier, period, currency)}% vs monthly
