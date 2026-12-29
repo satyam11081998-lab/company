@@ -224,12 +224,12 @@ Per-feature provider, cached 30 s, admin-toggled live (table `ai_provider_settin
 | stt | groq, openai | groq (whisper-large-v3-turbo) | openai whisper-1 (override) |
 | interviewer | groq, openai | groq (Llama 3.3 70B) | openai gpt-4o-mini (override) |
 | validity | groq, openai | groq | openai gpt-4o-mini (override) |
-| news_classify | gemini, groq, openai | gemini | gemini |
-| gd_brief / abstract_brief | gemini, openai, groq | gemini (owner directive 2026-09-22) | gemini |
-| daily_content | gemini, openai, groq | openai gpt-4o | openai |
+| news_classify | gemini, groq | gemini (free tier only — owner policy 2026-12-29) | gemini |
+| gd_brief / abstract_brief | openai, gemini, groq | openai gpt-4.1 (owner directive 2026-12-24) | openai |
+| daily_content | gemini, groq | gemini (free tier only — owner policy 2026-12-29) | gemini |
 | voice_mode | pipeline, realtime (gpt-realtime-2.1), gemini (Gemini Live) | pipeline | not captured |
 | scoring | openai only | gpt-4o (locked) | gpt-4o |
-| seo_writer / seo_critique | openai/groq | gpt-4o / groq | — |
+| seo_writer / seo_critique | gemini, groq | gemini / gemini (free tier only — owner policy 2026-12-29) | gemini |
 | coach_planner / coach_synthesis | openai/groq | gpt-4o-mini / gpt-4o | — |
 | tts | openai, google | openai tts-1 | — |
 
@@ -333,7 +333,7 @@ Operations (run news fetcher / daily generator; grant or revoke Pro/Lite for 30/
 | daily-cases-us.yml | `10 5`, `40 6` | 10:40, 12:10 | `/cron/schedule-daily-us`, second run is a backstop |
 | daily-news.yml | `30 0 * * *` | 06:00 | `/cron/fetch-news` |
 | keep-alive.yml | `*/10 * * * *` | every 10 min | `/health` |
-| daily-blog.yml | `30 1`, `0,30 2-5`, `0 6` | 07:00–11:30 every 30 min | no-op once today's post exists; off until `DAILY_BLOG_ENABLED` |
+| daily-blog.yml | PAUSED (2026-12-29) | — | **PAUSED**; manual dispatch only; free tier only (`DAILY_BLOG_FREE_ONLY=1`, `DAILY_BLOG_ENABLED=0` default) |
 | Vercel cron | `30 0`, `15 5` | 06:00, 10:45 | `/api/cron/refresh` (India, `?market=US`) |
 | seo-gate.yml (frontend) | on PR | | `scripts/seo-ci.ts` |
 

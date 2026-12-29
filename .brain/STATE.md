@@ -1,27 +1,28 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 00:34 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 17:51 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/iris-support (frontend) / main (backend)
-**Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-29 00:34 UTC
+**Branch:** main (frontend) / main (backend)
+**Last landed:** 2026-12-29 — daily-blog-pause + free-tier-only-crons — backend fe09e16 (on top of a792b7c / 6adf74e)
+**Last sync:** 2026-12-29 17:51 UTC
 
 ## Last 5 commits — frontend
+- 48076bf Welcome learners by name on the India dashboard and give Iris a responsive ribbon (satyam11081998-lab, 2026-12-29)
+- 7460f40 Introduce the floating Iris support assistant, in-panel feedback and offline MECE guides (satyam11081998-lab, 2026-12-29)
 - 0ba3e3d Move desktop navigation into a collapsible MECE sidebar with illustrated shortcuts and profile plan controls (satyam11081998-lab, 2026-12-29)
 - e511ae7 Verify website incident details and wait for the remounted practice form (satyam11081998-lab, 2026-12-29)
 - c2120f1 Separate Learning from ranked practice and reward verified case referrals with a first-plan offer (satyam11081998-lab, 2026-12-29)
-- c6f9190 Report actionable private Telegram diagnostics and mask website API failures (satyam11081998-lab, 2026-12-29)
-- 89eb857 Add consent-based practice journeys, private incident alerts and collapsible IN and US dashboard menus (satyam11081998-lab, 2026-12-28)
 
 ## Last 5 commits — backend
+- fe09e16 Pause daily-blog workflow and lock cron news/blog jobs to free tier only (SatyamSK, 2026-12-29)
+- 6adf74e Block automatic OpenAI spend on publishing, reserve background budgets and add interview failover before the first token (satyam11081998-lab, 2026-12-29)
+- a792b7c Pause automated blog generation before provider discovery and expose pause status on health (satyam11081998-lab, 2026-12-29)
 - aefa41d Use the verified Flash-Lite primary and one adjacent Lite backup for Iris (satyam11081998-lab, 2026-12-29)
 - 382a47a Route Iris questions through two capped Flash-Lite models with local fallback (satyam11081998-lab, 2026-12-29)
-- 391a5f1 Count only ranked Interviews and enforce lifetime guided starts on creation (satyam11081998-lab, 2026-12-29)
-- 80f50f5 Trace MECE incidents to failing code, provider and release without exposing student data (satyam11081998-lab, 2026-12-29)
-- 7f1f72a Mask API and interview stream failures and send fixed-category Telegram incident alerts (satyam11081998-lab, 2026-12-28)
 
 ## Open feature branches (not merged into main)
-- (none)
+- origin/feat/cloud-run
+- origin/feat/unified-interviewer-brain
 
 ## Per-feature status (mirror of LEDGER.md)
 | Feature | Owner brain | Branch | Status |
@@ -48,7 +49,7 @@
 | **Agentic orchestrator / coach v1 (admin demos)** | any | main | **BETA (admin)** — simulation default, live mode available |
 | **AI provider router + usage + budget** | any | main | **LIVE** — live toggles, fallback to OpenAI, $10/day kill switch, Telegram alert; Gemini Live mis-filed as "Other" in the report |
 | **Email broadcasts + digests** | any | main | **LIVE** — Resend, segments, India/US audiences, targeted practice (unlisted cases, 0065) |
-| **Growth: insights + daily blog** | any | main | **LIVE (thin) / DORMANT** — `/insights` public 2026-10-03; daily blog built, off until `DAILY_BLOG_ENABLED`, Telegram review |
+| **Growth: insights + daily blog** | any | main | **PAUSED (2026-12-29) / FREE-TIER ONLY** — `/insights` public; daily blog cron paused after OpenAI spend ($14.81 / 7d via `gpt-4.1` web search + `gpt-4o` fallback); `DAILY_BLOG_ENABLED=0`, `DAILY_BLOG_FREE_ONLY=1`, `seo_writer`/`seo_critique`/`news_classify`/`daily_content` locked to `gemini`/`groq` (no OpenAI) |
 | **Admin console** | C | main | **LIVE** — 20 sections; Status page contradicts itself; analytics windows mixed |
 | **Certificates + offer letters** | Cowork | main | **LIVE** — 5 certificates; offer_letters migration run status unknown |
 | **Testimonials, endorsements, team** | C | main | **LIVE, ISSUE** — 17 testimonials incl. the founder's own |
@@ -56,6 +57,9 @@
 | **Analytics (page events, funnel)** | any | main | **LIVE, ISSUE** — ~4 days of session history; funnel windows mixed |
 
 <!-- HAND-MAINTAINED BELOW THIS LINE — sync.mjs preserves everything under this marker -->
+
+## STANDING RULE — Cron news & article/daily blog jobs MUST stay FREE-TIER ONLY (2026-12-29)
+Any cron news job (`news_classify` / `/cron/fetch-news`), daily content cron (`daily_content` / `/cron/schedule-daily*`), or article/daily blog job (`daily_blog`, `seo_writer`, `seo_critique`, `images`) **MUST run on a free tier only (Gemini / Groq)** — **NEVER OpenAI / ChatGPT or any paid tier**. Daily blog cron (`daily-blog.yml`) is **PAUSED** as of 2026-12-29 (`MECE_RESUME_SCHEDULED_BLOG` hard gate in `a792b7c`, `_openai_web_search` removed in `6adf74e`, schedule paused + free-tier lock in `fe09e16`) after `gpt-4.1` web search + `gpt-4o` fallback burned ~$14.81 in 7 days.
 
 ## READ THIS FIRST (hand section rewritten 2026-10-06)
 The hand notes that used to live here (August "IN FLIGHT" voice work, July Vercel/Deck-Vault blockers) were all
