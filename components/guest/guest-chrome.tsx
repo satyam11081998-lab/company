@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Footer from '@/components/footer';
 import Logo from '@/components/logo';
 import ThemeToggle from '@/components/theme-toggle';
-import FeedbackLauncher from '@/components/feedback/feedback-launcher';
+import IrisLauncher from '@/components/feedback/feedback-launcher';
 import GuestPreviewNav from '@/components/guest/guest-preview-nav';
 import GuestAuthLinks from '@/components/guest/guest-auth-links';
 
@@ -49,7 +49,7 @@ export default function GuestChrome({
         </div>
         <Footer className="pb-12" intl={intl} />
       </main>
-      <FeedbackLauncher />
+      <IrisLauncher intl={intl} />
     </>
   );
 }

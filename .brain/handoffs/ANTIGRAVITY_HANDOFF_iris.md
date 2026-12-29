@@ -1,0 +1,13 @@
+# Iris support, 29 December 2026
+
+Iris replaces the floating Feedback action and the timed survey. The feedback report still uses /api/feedback, including its existing categories, page and optional contact address. The five-completion survey now opens only on request from the dashboard in Iris. It continues to write to feedback with an explicit testimonial checkbox. Preserve direct /feedback links in email campaigns and contextual content flags.
+
+The guest and student shells and selected public routes mount the launcher. Dashboard pages provide the completion count. Exclude active case and interview sessions, CRM and admin. Markup, links and plan guidance live in lib/iris.ts. Keep those keys aligned with routes/iris.py in the backend. Only reviewed guide identifiers can influence an answer. Responses do not grant access, verify transactions or perform account actions.
+
+Common requests and guide navigation run in the browser. Other requests send the question, market, screen topic and prior topic to /iris/help on NEXT_PUBLIC_API_URL without cookies or referrers. Sensitive-pattern checks reduce accidental sharing but cannot identify every private detail. Do not log questions. Keep the privacy reminder and never append student profiles, answers, emails or raw URLs.
+
+Backend aefa41d uses GEMINI_API_KEY. Use gemini-3.1-flash-lite, then gemini-3.5-flash-lite once on failure. Earlier 2.5 attempts consistently used the fallback in live checks. A 60-second per-model cooldown, short request deadlines and local fallback keep the widget responsive. Both models share the same provider. IRIS_MAX_DAILY defaults to 1000 classified requests per process over 24 hours, capped at 5000. Set it to zero to keep all answers local. This is a soft limit, as deployments and worker changes reset counters. Use provider billing limits separately.
+
+Run qa/iris.cjs and qa/navigation.cjs with Node and Playwright, compiled PRACTICE_CSS and optional PRACTICE_FONT, PRACTICE_CHROME and NAV_SHOTS. Run backend tests/test_iris.py and tests/test_incidents.py using doubles. Smoke checks must use fictional questions. Do not force live outages or create customer reports.
+
+Compare the prior feedback-only path with the first two weeks using reports per active student and support volume. The existing analytics client now records Iris opens, guide selections, typed matches, unmatched requests, destination clicks, helpful and unresolved votes, email clicks and successful feedback. Check actual event availability and response rates before reporting any improvement. A click alone does not prove resolution.

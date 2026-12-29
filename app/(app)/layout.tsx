@@ -4,7 +4,7 @@ import AppNav from '@/components/app-nav';
 import { UserProvider } from '@/components/user-context';
 import MobileBottomNav from '@/components/mobile-bottom-nav';
 import Footer from '@/components/footer';
-import FeedbackLauncher from '@/components/feedback/feedback-launcher';
+import IrisLauncher from '@/components/feedback/feedback-launcher';
 import GuestChrome from '@/components/guest/guest-chrome';
 import { getCachedAuthUser, getCachedUserRow, getCachedSessionId } from '@/lib/supabase/auth-cached';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -64,7 +64,7 @@ export default async function AppLayout({
           <UsHeader />
           <main className="w-full flex-1 overflow-x-clip">{children}</main>
           <UsFooter />
-          <FeedbackLauncher />
+          <IrisLauncher intl />
         </div>
       );
     }
@@ -141,7 +141,7 @@ export default async function AppLayout({
         <UsAppShell fontClassName={usAppDisplay.variable} previewBar={user.admin_preview ? <UsPreviewBar /> : null}>
           {children}
         </UsAppShell>
-        <FeedbackLauncher />
+        <IrisLauncher exceptDashboard />
       </UserProvider>
     );
   }
@@ -157,7 +157,7 @@ export default async function AppLayout({
       </main>
       </AppNav>
       <MobileBottomNav />
-      <FeedbackLauncher />
+      <IrisLauncher exceptDashboard />
     </UserProvider>
   );
 }

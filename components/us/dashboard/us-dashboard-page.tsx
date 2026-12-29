@@ -16,7 +16,7 @@ import {
 import { US_CASES, US_GUESSTIMATES } from '@/lib/us-market';
 import UsDashboard from '@/components/us/dashboard/us-dashboard';
 import { safeTz } from '@/components/us/dashboard/format';
-import FeedbackPrompt from '@/components/feedback-prompt';
+import IrisLauncher from '@/components/feedback/feedback-launcher';
 
 /** The bank's own framing for today's item (a case's situation, a sizing question's scope). */
 const BLURBS = new Map<string, string>([
@@ -134,7 +134,7 @@ export default async function UsDashboardPage({
         isGuest={isGuest}
         streak={userRow?.streak_count ?? 0}
       />
-      <FeedbackPrompt completedCount={subs.length} />
+      <IrisLauncher completed={subs.length} />
     </>
   );
 }

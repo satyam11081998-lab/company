@@ -8,6 +8,8 @@ import type { FeedbackCategory } from '@/lib/types';
 
 interface FeedbackPanelProps {
   open: boolean;
+  embedded?: boolean;
+  onSent?: () => void;
   onClose: () => void;
   /** Pre-selected category (e.g. flag buttons default to 'data_discrepancy'). */
   defaultCategory?: FeedbackCategory;
@@ -23,11 +25,14 @@ export function FeedbackPanel({
   defaultCategory = 'general',
   context,
   pathOverride,
+  embedded = false,
+  onSent,
 }: FeedbackPanelProps) {
   const [category, setCategory] = useState<FeedbackCategory>(defaultCategory);
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState(''); // honeypot
+  const [failure, setFailure] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Reset to the requested default each time the panel opens.
@@ -37,24 +42,28 @@ export function FeedbackPanel({
       setMessage('');
       setEmail('');
       setWebsite('');
+      setFailure('');
     }
   }, [open, defaultCategory]);
 
   // Close on Escape.
   useEffect(() => {
-    if (!open) return;
+    if (!open || embedded) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, embedded]);
 
   if (!open) return null;
 
   async function submit() {
+    if (submitting) return;
     if (!message.trim()) {
+      if (embedded) { setFailure('Please add a short message.'); return; }
       toast.error('Please add a short message.');
       return;
     }
+    setFailure('');
     setSubmitting(true);
     try {
       const res = await fetch('/api/feedback', {
@@ -72,30 +81,20 @@ export function FeedbackPanel({
           },
         }),
       });
-      if (!res.ok && res.status !== 200) throw new Error(String(res.status));
+      if (!res.ok) throw new Error(String(res.status));
+      if (onSent) { onSent(); return; }
       toast.success('Thanks — we’ll look into it.');
       onClose();
     } catch {
-      toast.error('Could not send. Please try again.');
+      if (embedded) setFailure('Your report was not confirmed. Try again or email team@mece.in.');
+      else toast.error('Could not send. Please try again.');
     } finally {
       setSubmitting(false);
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Send feedback">
-      {/* Backdrop */}
-      <button aria-label="Close" className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
-
-      {/* Card */}
-      <div className="relative z-10 w-full max-w-md rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:rounded-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-foreground">Send feedback</h2>
-          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
+  const form = (
+    <>
         {/* Category chips */}
         <div className="mb-3 flex flex-wrap gap-1.5">
           {FEEDBACK_CATEGORIES.map((c) => (
@@ -115,6 +114,7 @@ export function FeedbackPanel({
         </div>
 
         <textarea
+          aria-label="Feedback message"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
@@ -125,10 +125,11 @@ export function FeedbackPanel({
         />
 
         <input
+          aria-label="Reply email (optional)"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           type="email"
-          placeholder="Email (optional — only if you’d like a reply)"
+          placeholder="Email for a reply (optional)"
           className="mt-2 h-9 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
 
@@ -143,8 +144,9 @@ export function FeedbackPanel({
           name="website"
         />
 
+        {failure && <p role="alert" className="mt-3 text-sm text-destructive">{failure}</p>}
         <div className="mt-4 flex items-center justify-end gap-2">
-          <button onClick={onClose} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
+          <button disabled={submitting} onClick={onClose} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
             Cancel
           </button>
           <button
@@ -155,6 +157,20 @@ export function FeedbackPanel({
             {submitting ? 'Sending…' : 'Send'}
           </button>
         </div>
+    </>
+  );
+  if (embedded) return form;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Send feedback">
+      <button aria-label="Close" className="absolute inset-0 bg-black/40 backdrop-blur-[1px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md rounded-t-2xl border border-border bg-card p-5 shadow-xl sm:rounded-2xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-foreground">Send feedback</h2>
+          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        {form}
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ import { GUESSTIMATE_DIMENSIONS, type GuesstimateDimension } from '@/lib/constan
 import type { UserRow } from '@/lib/types';
 import { effectiveTier } from '@/lib/tier';
 import DashboardClient from '@/components/dashboard-client';
-import FeedbackPrompt from '@/components/feedback-prompt';
+import IrisLauncher from '@/components/feedback/feedback-launcher';
 import WarmupCard from '@/components/dashboard/warmup-card';
 import SolutionStudySection from '@/components/dashboard/solution-study-section';
 import GuestPreviewFrame from '@/components/guest/guest-preview-frame';
@@ -462,7 +462,7 @@ export default async function DashboardPage() {
       <div className="mt-6">
         <SolutionStudySection user={userRow as UserRow | null} userId={authUser?.id ?? null} market={content} />
       </div>
-      <FeedbackPrompt completedCount={submissions.length} />
+      <IrisLauncher completed={submissions.length} />
     </div>
   );
 }

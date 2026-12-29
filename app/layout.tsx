@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from 'next';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 import IncidentMonitor from '@/components/incident-monitor';
 import { Toaster } from '@/components/ui/sonner';
+import { PublicIris } from '@/components/feedback/feedback-launcher';
 import { ThemeProvider } from '@/components/theme-provider';
 import GeoPattern from '@/components/geo-pattern';
 import MobileDesktopBanner from '@/components/mobile-desktop-banner';
@@ -125,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main id="main-content">
             {children}
           </main>
+          <PublicIris />
           <Toaster />
           {/* <PwaProvider /> — hidden for now */}
           <Analytics />

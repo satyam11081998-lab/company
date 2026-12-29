@@ -60,6 +60,17 @@ export default function DraggableFab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
+  // A saved desktop position must not leave the control off-screen on a phone.
+  useEffect(() => {
+    const fit = () => {
+      if (!latest.current) return;
+      latest.current = clamp(latest.current);
+      setPos(latest.current);
+    };
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+
   function onPointerDown(e: React.PointerEvent) {
     const el = ref.current;
     if (!el) return;
@@ -111,7 +122,7 @@ export default function DraggableFab({
   }
 
   const style: CSSProperties = pos
-    ? { position: 'fixed', left: pos.left, top: pos.top, zIndex, touchAction: 'none' }
+    ? { position: 'fixed', left: pos.left, top: pos.top, bottom: 'auto', right: 'auto', zIndex, touchAction: 'none' }
     : { position: 'fixed', ...initial, zIndex, touchAction: 'none' };
 
   return (
