@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>MECE · Aditi’s study desk</title>
+<style>/*theme*/</style>
+</head>
+<body>
+<button class="veil" aria-label="Close navigation" onclick="hideMenu()"></button>
+<aside id="rail" aria-label="Main navigation">
+  <div class="wordmark">
+    <button class="logo" onclick="home()" aria-label="MECE dashboard">
+      <svg width="35" height="28" viewBox="0 0 48 36" aria-hidden="true"><path fill="#cf122f" d="M13 32 30 3l17 29Z"/><path fill="white" d="M1 32 16 11l15 21Z"/></svg><b>MECE</b>
+    </button>
+    <button class="icon-only closer" onclick="hideMenu()" aria-label="Close menu"><i data-icon="X"></i></button>
+  </div>
+  <div class="tagline">Method for Evaluating<br>Corporate Excellence</div>
+  <nav id="nav">
+    <a class="nav-item current" href="#/dashboard" title="Dashboard" aria-current="page"><i data-icon="House"></i><span>Dashboard</span></a>
+    <div id="navgroups"></div>
+  </nav>
+  <a aria-label="Profile" id="identity" href="https://www.mece.in/profile" referrerpolicy="no-referrer" title="Aditi Rao, profile">
+    <span class="avatar">AR</span>
+    <span class="name"><strong>Aditi Rao</strong><small><span class="pro">PRO</span> 6,540 pts</small></span>
+  </a>
+  <button id="railbtn" onclick="toggleRail()" title="Collapse navigation" aria-label="Collapse navigation"><i data-icon="PanelLeftClose"></i></button>
+</aside>
+<main>
+  <div class="sheet">
+    <div class="mobilehead"><button class="icon-only" onclick="showMenu()" aria-label="Open navigation"><i data-icon="Menu"></i></button><strong>MECE</strong><button class="icon-only" onclick="toggleTheme()" aria-label="Switch theme"><i data-icon="Moon"></i></button></div>
+    <div id="homePage">
+    <header class="welcome">
+      <div>
+        <div class="date">
+          <svg width="28" height="22" viewBox="0 0 38 28" fill="none" aria-hidden="true">
+            <path d="M9 21a10 10 0 0 1 20 0" fill="#f6c870" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M2 21q14-.4 34 0M9 25h17M19 3v4M5 8l3 3M12 4l1 3M2 15l3 1M26 5l-1 3M33 9l-3 3M35 15l-3 1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg><span id="dateText">Tuesday, 29 December</span>
+        </div>
+        <h1>Good morning, <span class="ink">Aditi<svg viewBox="0 0 135 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 10Q68 -2 132 6C99 4 50 6 19 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></span>.</h1>
+      </div>
+      <div class="tools">
+        <button class="streak" onclick="navigate('progress')" title="View this week's practice"><i data-icon="CalendarDays"></i>4-day streak</button>
+        <button class="icon-only theme" onclick="toggleTheme()" aria-label="Switch theme" title="Switch theme"><i data-icon="Moon"></i></button>
+      </div>
+    </header>
+    <div class="hero">
+      <section class="feature" aria-labelledby="caseTitle">
+        <div class="eyebrow"><i data-icon="BookOpen"></i><span id="caseLabel">Today’s case</span><b></b></div>
+        <h2 id="caseTitle">More coffee,<br><em>less profit.</em></h2>
+        <p id="summary">A neighbourhood café is selling more cups than ever, yet profits are down 15%. What changed?</p>
+        <div class="metadata">
+          <span id="domain">Profitability</span><span id="level">Medium</span>
+          <div id="timeContainer">
+            <button id="time" aria-expanded="false" aria-controls="times" onclick="toggleTimes()"><i data-icon="Clock3"></i><span id="length">20 min</span><i data-icon="ChevronDown"></i></button>
+            <div id="times" hidden><strong>How much time do you have?</strong><button onclick="chooseTime(5)">5 min<span>Quick drill</span></button><button onclick="chooseTime(20)">20 min<span>Full case</span></button></div>
+          </div>
+        </div>
+        <div class="actions"><button class="primary" onclick="study()" id="start">Start case</button><button class="save" id="saveBtn" onclick="saveCase()" aria-pressed="false"><i data-icon="Bookmark"></i><span>Save for later</span></button></div>
+      </section>
+      <div class="art"><img src="asset:cafe.png" alt="An illustrated corner café with a striped awning, small tables and a bicycle." fetchpriority="high"></div>
+    </div>
+    <section class="dailySpread" aria-label="Daily practice" id="dailyPractice">
+  <article class="dispatch" aria-labelledby="newsHeadline">
+    <figure class="storyPhoto">
+      <img src="asset:indigo.jpg" onerror="this.closest('article').classList.add('withoutPhoto')" width="1024" height="576" alt="A blue and white IndiGo aircraft parked at the gate.">
+      <figcaption><a href="https://www.livemint.com/news/india/indigo-launches-exclusive-fare-category-super-6e-for-special-services-11651664410127.html" target="_blank" rel="noopener noreferrer" aria-label="Photo source, Mint" title="Photo via Mint"><i data-icon="Camera"></i> Mint</a></figcaption>
+    </figure>
+    <div class="storyCopy">
+      <div class="dailyLabel"><span class="eyebrow"><i data-icon="Newspaper"></i>Daily brief</span><span class="dailyByline"><a href="https://www.goindigo.in/content/dam/s6web/in/en/assets/documents/2026-27/Press_Release_29102026.pdf#page=2" target="_blank" rel="noopener noreferrer">IndiGo results</a> · 29 Oct 2026</span></div>
+      <h2 id="newsHeadline">Fewer passengers, <em>more revenue.</em></h2>
+      <p>IndiGo carried 4.7% fewer passengers, yet its operating revenue rose 25.9%. How did it earn more with fewer people on board?</p>
+      <div class="storyLinks">
+        <button class="storyAction" id="newsStart" onclick="startAirCase()"><i data-icon="BookOpen"></i><span>Turn into a 15-min case</span></button>
+        <button class="readStory" onclick="showDispatch()">Read brief</button>
+      </div>
+    </div>
+  </article>
+  <article class="stationStory" aria-labelledby="stationHeadline">
+    <div class="storyCopy">
+      <div class="dailyLabel"><span class="eyebrow"><i data-icon="Scale"></i>Daily guesstimate</span><span class="dailyByline">60-second warm-up</span></div>
+      <h2 id="stationHeadline">Coffee on <em>platform nine.</em></h2>
+      <p>50,000 passengers pass through a railway station each day. How many cups of coffee do its kiosks sell?</p>
+      <fieldset id="gut">
+        <legend>What’s your first guess?</legend>
+        <div class="firstGuess">
+          <label><input type="radio" name="cupsGuess" value="0"><span>Under 2,000</span></label>
+          <label><input type="radio" name="cupsGuess" value="1"><span>2,000 to 5,000</span></label>
+          <label><input type="radio" name="cupsGuess" value="2"><span>Over 5,000</span></label>
+        </div>
+      </fieldset>
+      <div class="storyLinks">
+        <button class="storyAction" onclick="openView('sizing')" id="sizeStart"><i data-icon="Pencil"></i><span>Start guesstimate</span></button>
+        <button class="readStory" id="resetGuess" onclick="chooseBand(null)" hidden>Clear guess</button>
+      </div>
+    </div>
+    <figure class="storyPhoto">
+      <img src="asset:station.jpg" onerror="this.closest('article').classList.add('withoutPhoto')" width="1200" height="1597" alt="An Indian Railways cup held by a train window overlooking the tracks.">
+      <figcaption><a href="https://indiarailinfo.com/train/gallery/118811/748/52/1" target="_blank" rel="noopener noreferrer" aria-label="Photo source, India Rail Info" title="Photo via India Rail Info"><i data-icon="Camera"></i> India Rail Info</a></figcaption>
+    </figure>
+  </article>
+</section>
+
+    <div class="below">
+      <section class="desk">
+        <div class="sectitle"><h2>On your desk</h2><button id="savedAccess" hidden onclick="openView('saved')">Saved (<span id="saveCount"></span>)</button><button class="quiet" onclick="openView('library')">View all</button></div>
+        <div id="list"></div>
+      </section>
+      <section class="notes">
+        <div class="sectitle"><h2>From your last attempt</h2></div>
+        <div class="notecontent">
+        <div class="source">Delhi e-rickshaws <span>·</span> Guesstimate</div>
+        <div class="formula" aria-label="6.3 million divided by 60 equals 105,000">
+          <span>6.3m</span><span>÷</span><button onclick="openView('estimate')" title="Inspect rides per vehicle" aria-label="Change 60 rides per vehicle"><span id="rides">60</span><svg viewBox="0 0 58 50" aria-hidden="true"><path d="M42 7C22-1 1 13 4 30c4 25 44 18 49 1C59 12 36 3 20 7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg></button><span>=</span><span id="fleet">105,000</span>
+        </div>
+        <p id="noteText">Your maths checks out. Can you explain the 60 rides per vehicle each day?</p>
+        <button class="textlink" onclick="openView('estimate')"><i data-icon="NotebookPen"></i>Revisit your reasoning</button>
+        </div>
+      </section>
+    </div>
+    <div id="progressHost"><section id="studyProgress" aria-label="Practice progress">
+  <div class="analytics">
+    <section class="trajectory">
+      <div class="sectitle"><h2>Score trajectory</h2><div class="period"><button onclick="drawTrajectory(5)" aria-pressed="false" id="period5">Last 5</button><button onclick="drawTrajectory(10)" aria-pressed="true" id="period10">Last 10</button></div></div>
+      <div class="metricline"><div><b>78</b><small>Readiness</small></div><div><b>86</b><small>Best score</small></div><div><b>3</b><small>Scored in 7 days</small></div></div>
+      <div id="scores"></div>
+      <div id="scoreNote" class="reading" aria-live="polite"></div>
+      <p class="fine">Only scored interviews appear on this chart.</p>
+    </section>
+    <section class="momentum">
+      <div class="sectitle"><h2>Skill momentum</h2></div>
+      <p class="fine">Last five interviews compared with the five before.</p>
+      <div id="skills"></div>
+      <button class="textlink" onclick="scrollMap()">Explore the skill constellation</button>
+    </section>
+  </div>
+  <section class="mapchapter" id="mapSection">
+    <div class="sectitle">
+      <h2>Skill constellation</h2>
+      <div class="legend"><span>Mastered</span><span>Active</span><span>Next</span><span>Locked</span></div>
+      <button type="button" id="mapMotion" aria-label="Pause map motion" title="Pause map motion"><i data-icon="Pause"></i></button>
+    </div>
+    <div class="starspread">
+      <div class="sky">
+        <div id="skillmap" role="group" aria-label="Choose a skill in the constellation" aria-describedby="mapHelp"></div>
+        <p id="mapHelp" class="fine">Select a point to try a short question.</p>
+      </div>
+      <section id="skilldetail" aria-label="Selected skill"></section>
+    </div>
+  </section>
+  <section class="ladder">
+    <div class="sectitle"><h2>Career ladder</h2><button class="quiet" id="tierbtn" aria-expanded="false" onclick="toggleLadder()">All levels</button></div>
+    <div class="rungs"><div><b>Final Round Regular</b><span>6,540 points</span></div><div class="track" role="progressbar" aria-label="Progress to Day 1 Hero" aria-valuemin="6400" aria-valuenow="6540" aria-valuemax="8100"><i></i></div><div><b>Day 1 Hero</b><span>1,560 points to go</span></div></div>
+    <ol id="tiers" hidden></ol>
+  </section>
+  <section class="activity">
+    <div class="sectitle"><h2>Submission activity</h2><div class="period"><button id="shortHeat" onclick="heat(13)">13 weeks</button><button id="yearHeat" onclick="heat(52)">52 weeks</button></div></div>
+    <div id="heatframe"><div id="heat"></div></div>
+    <div class="heatfoot"><div><b id="daysCount"></b><span>4-day streak</span><span id="heatbest"></span></div><div class="heatscale">Less <i></i><i></i><i></i><i></i> More</div></div>
+    <div id="heatnote" class="fine" aria-live="polite"></div>
+  </section>
+  <div class="lastspread">
+    <section class="recents"><div class="sectitle"><h2>Recent attempts</h2><a class="quiet" href="#/history">View all</a></div><div id="attemptList"></div></section>
+    <section class="solution"><div class="sectitle"><h2>Study a solution</h2></div>
+      <div class="source">Market sizing &nbsp; · &nbsp; A second approach</div>
+      <h3>How else could you count e-rickshaws?</h3><p>You started with riders. Try working backwards from the charging stations instead.</p>
+      <button class="textlink" onclick="solution()"><i data-icon="BookOpen"></i>Read the worked example</button>
+    </section>
+  </div>
+</section>
+</div></div>
+    <article id="routePage" hidden><div class="routeHeading"><a href="#/dashboard">Dashboard</a><span id="crumb"></span></div><div id="routeBody"></div></article>
+    <footer>MECE &nbsp; / &nbsp; Dashboard concept <span>Sample practice history · Local preview</span></footer>
+  </div>
+</main>
+<button class="iris" aria-label="Ask Iris" title="Ask Iris" onclick="openView('iris')"><canvas id="orb" width="192" height="192"></canvas> <span>Ask Iris</span></button>
+<dialog id="panel" aria-labelledby="modalTitle">
+  <div class="bar"><span id="context">MECE</span><button aria-label="Close" onclick="closeView()" class="icon-only"><i data-icon="X"></i></button></div>
+  <div class="dialogContent" id="content"></div>
+</dialog>
+<div id="snack" role="status"></div>
+<script>/*program*/</script>
+</body></html>

@@ -1,0 +1,689 @@
+/* A small navigation chart, typeset in the same ink as the casebook. */
+
+.mapchapter {
+  container-type: inline-size;
+  --wire: color-mix(in srgb,var(--pen) 49%,var(--paper));
+  --halo: color-mix(in srgb,var(--primary) 12%,transparent);
+}
+
+.mapchapter .sectitle {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.mapchapter .legend {
+  margin-left: auto;
+}
+
+#mapMotion {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--body);
+  margin-left: 5px;
+}
+
+#mapMotion svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  stroke-width: 1.25;
+}
+
+#mapMotion:hover {
+  color: var(--primary);
+  border-color: currentColor;
+}
+
+.starspread {
+  display: grid;
+  grid-template-columns: minmax(0,64fr) minmax(0,36fr);
+  align-items: center;
+}
+
+.sky {
+  min-width: 0;
+  container-type: inline-size;
+  margin: 0 var(--columnGap) 0 -6px;
+}
+
+#skillmap {
+  position: relative;
+  height: clamp(435px,72cqw,508px);
+  isolation: isolate;
+}
+
+.starChart {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.starChart path,.starChart ellipse {
+  vector-effect: non-scaling-stroke;
+}
+
+.stardust {
+  fill: var(--pen);
+  opacity: .24;
+}
+
+.stardust path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glint 5.7s ease-in-out infinite;
+}
+
+.stardust path:nth-of-type(2n) {
+  animation-delay: -3.2s;
+}
+
+.stardust path:nth-of-type(3n) {
+  animation-delay: -1.8s;
+}
+
+@keyframes glint {
+
+  0%,67%,100% {
+    opacity: .45;
+    scale: .8;
+  }
+
+  83% {
+    opacity: 1;
+    scale: 1.45;
+  }
+}
+
+.guides {
+  stroke: var(--pen);
+  stroke-width: .85;
+  opacity: .2;
+  stroke-dasharray: 1.5 4.5;
+  fill: none;
+}
+
+.starBranch,#selectionTrace {
+  stroke-linecap: round;
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.wire {
+  stroke: var(--wire);
+  stroke-width: 1.45;
+  transition: stroke .17s,opacity .17s;
+}
+
+.wire.phase0 {
+  stroke: var(--pen);
+  opacity: .68;
+}
+
+.wire.phase2 {
+  stroke-dasharray: 3 4;
+}
+
+.wire.phase3 {
+  stroke-dasharray: 1 4;
+  stroke-width: 1.5;
+  opacity: .8;
+}
+
+.readingPath path {
+  opacity: 1;
+  stroke: var(--pen);
+}
+
+.trace {
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-dasharray: 100 100;
+  animation: tracePath .47s ease-out;
+}
+
+@keyframes tracePath {
+
+  from {
+    stroke-dashoffset: 100;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.traveller {
+  stroke-width: 6;
+  stroke: var(--primary);
+  stroke-dasharray: .35 102;
+  animation: travel 3.8s linear infinite;
+  filter: drop-shadow(0 0 3px var(--primary));
+}
+
+@keyframes travel {
+
+  0%,5% {
+    stroke-dashoffset: -14;
+    opacity: 0;
+  }
+
+  22%,61% {
+    opacity: 1;
+  }
+
+  77%,100% {
+    stroke-dashoffset: -99;
+    opacity: 0;
+  }
+}
+
+.skillCompass,.mapStar,.branchLabel {
+  position: absolute;
+  transform: translate(-50%,-50%);
+}
+
+.skillCompass {
+  left: 50%;
+  top: 50%;
+  width: clamp(86px,19cqw,128px);
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 100%;
+  background: var(--paper);
+  user-select: none;
+  pointer-events: none;
+}
+
+.skillCompass svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  stroke: var(--line);
+  fill: none;
+}
+
+.skillCompass svg circle {
+  stroke-width: 2.75;
+}
+
+.skillCompass .ticks {
+  stroke: var(--pen);
+  opacity: .56;
+  stroke-width: .8;
+}
+
+.skillCompass .doneRing {
+  stroke: var(--pen);
+  stroke-linecap: round;
+}
+
+.skillCompass strong {
+  font: 500 clamp(1.55rem,5.4cqw,2.15rem)/1 var(--serif);
+  letter-spacing: -.06em;
+  padding-top: .19em;
+}
+
+.skillCompass small {
+  font-size: .59em;
+  font-weight: 400;
+  color: var(--body);
+  letter-spacing: -.04em;
+}
+
+.skillCompass span {
+  font-size: clamp(.68rem,1.95cqw,.815rem);
+  line-height: 1.4;
+  color: var(--body);
+}
+
+.branchLabel {
+  white-space: nowrap;
+  min-height: 30px;
+  font-size: clamp(.85rem,2.52cqw,1rem);
+  letter-spacing: -.024em;
+  line-height: 1.2;
+  font-weight: 540;
+  background: var(--paper);
+  padding: 0 3px;
+}
+
+.branchLabel:is(:hover,[aria-pressed=true]) {
+  color: var(--primary);
+}
+
+.branchLabel[aria-pressed=true] {
+  font-weight: 650;
+}
+
+.mapStar {
+  width: clamp(26px,5.6cqw,36px);
+  height: clamp(26px,4.2cqw,30px);
+  border-radius: 50%;
+  --size: clamp(10px,1.98cqw,14px);
+}
+
+.mapStar i {
+  box-sizing: border-box;
+  display: block;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--paper);
+  transition: transform .2s ease;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.mapStar.phase0 i {
+  background: var(--pen);
+  border: 1.4px solid var(--pen);
+}
+
+.mapStar.phase1 i {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 0 3px var(--halo);
+}
+
+.mapStar.phase2 i {
+  border: 1.5px solid var(--muted);
+}
+
+.mapStar.phase3 i {
+  border: 1px solid var(--line);
+  background: var(--line);
+  width: calc(var(--size) - 1px);
+  height: calc(var(--size) - 1px);
+}
+
+.mapStar:is(:hover,:focus-visible) i {
+  transform: scale(1.3);
+}
+
+.mapStar[aria-pressed=true] i {
+  box-shadow: 0 0 0 3px var(--paper),0 0 0 4.5px var(--primary);
+  transform: scale(1.1);
+}
+
+.mapStar[aria-pressed=true] i:after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 1.25px solid var(--primary);
+  border-radius: 50%;
+  animation: beacon 3.8s ease-out infinite;
+  opacity: 0;
+}
+
+@keyframes beacon {
+
+  0%,54% {
+    opacity: 0;
+    transform: scale(1);
+  }
+
+  64% {
+    opacity: .48;
+  }
+
+  99%,100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+:is(.motionPaused,.skyIdle) :is(.traveller,.stardust path),:is(.motionPaused,.skyIdle) .mapStar[aria-pressed=true] i:after {
+  animation-play-state: paused;
+}
+
+.motionPaused .trace {
+  animation: none;
+}
+
+.motionPaused .traveller,.motionPaused .mapStar[aria-pressed=true] i:after {
+  visibility: hidden;
+}
+
+#pointTip {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 10px;
+  background: var(--ink);
+  border-radius: 5px;
+  color: var(--paper);
+  font-size: .79rem;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 3px 10px #10213a18;
+}
+
+#mapHelp {
+  text-align: center;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: .823rem;
+}
+
+#skilldetail {
+  padding: 12px 0 12px var(--columnGap);
+  border-left: 1px solid var(--line);
+  scroll-margin: 15px;
+}
+
+#skilldetail .branchInfo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 9px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: .785rem;
+  line-height: 1.4;
+}
+
+.branchInfo .kicker {
+  font-size: .765rem;
+  letter-spacing: .1em;
+}
+
+#skilldetail #topicName {
+  margin: 17px 0 7px;
+  font-size: clamp(1.65rem,3cqw,2.03rem);
+  letter-spacing: -.03em;
+  outline: none;
+}
+
+#skilldetail p {
+  font-size: 1rem;
+  line-height: 1.54;
+  margin: 0;
+  letter-spacing: -.008em;
+}
+
+.miniPractice {
+  margin-top: 22px;
+  border-block: 1px solid var(--line);
+  padding: 18px 0 14px;
+}
+
+.miniTitle {
+  display: flex;
+  gap: 7px;
+  font-size: .85rem;
+  align-items: center;
+  color: var(--pen);
+  margin-bottom: 6px;
+}
+
+.miniTitle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.miniTitle b {
+  font-weight: 650;
+}
+
+#skilldetail .miniPractice>p {
+  color: var(--ink);
+}
+
+.miniPractice details {
+  border: 0;
+  padding: 0;
+  margin: 9px 0 0;
+}
+
+.miniPractice summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pen);
+  font-size: .875rem;
+  font-weight: 600;
+  min-height: 34px;
+  width: max-content;
+  list-style: none;
+}
+
+.miniPractice summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.miniPractice summary::-webkit-details-marker {
+  display: none;
+}
+
+.miniPractice summary svg {
+  width: 16px;
+  height: 16px;
+}
+
+.miniPractice [open] svg {
+  transform: rotate(180deg);
+}
+
+.miniPractice [open] .seeWork,.miniPractice .hideWork {
+  display: none;
+}
+
+.miniPractice [open] .hideWork {
+  display: inline;
+}
+
+#skilldetail details p {
+  font-size: .94rem;
+  border-left: 2px solid var(--pen);
+  padding-left: 13px;
+  margin: 6px 0;
+}
+
+.skillLinks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 18px;
+}
+
+#skilldetail .textlink {
+  line-height: 1.45;
+  margin: 0;
+}
+
+#backToMap {
+  display: none;
+  font-size: .83rem;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--body);
+}
+
+.prereq {
+  font-size: .84rem;
+  line-height: 1.55;
+  margin-top: 15px;
+  color: var(--muted);
+}
+
+.prereq button {
+  margin-left: 5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ink);
+  display: inline;
+}
+
+@media(prefers-reduced-motion:reduce) {
+
+  #mapMotion,.traveller {
+    display: none;
+  }
+}
+
+@container (max-width:930px) {
+
+  .starspread {
+    grid-template-columns: minmax(0,62fr) minmax(0,38fr);
+  }
+
+  .sky {
+    margin-right: 21px;
+  }
+
+  #skilldetail {
+    padding-left: 21px;
+  }
+
+  #skilldetail p {
+    font-size: .955rem;
+  }
+}
+
+@container (max-width:792px) {
+
+  #backToMap {
+    display: inline-flex;
+  }
+
+  .starspread {
+    display: block;
+  }
+
+  .sky {
+    margin: 0 auto 22px;
+    max-width: 665px;
+  }
+
+  #skilldetail {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 22px 0 0;
+  }
+
+  #skilldetail p {
+    font-size: 1rem;
+  }
+
+  .miniPractice {
+    margin-top: 16px;
+  }
+}
+
+@container (max-width:614px) {
+
+  .mapchapter .legend {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  #mapMotion {
+    margin-left: auto;
+  }
+
+  .branchLabel {
+    font-size: clamp(.77rem,2.83cqw,.915rem);
+  }
+}
+
+@container (max-width:460px) {
+
+  #skillmap {
+    height: 435px;
+  }
+
+  .sky {
+    margin: 0 auto 18px;
+  }
+
+  .mapStar {
+    --size: 10px;
+    width: 25px;
+    height: 26px;
+  }
+
+  .mapStar.phase1 i {
+    border-width: 1.5px;
+  }
+
+  .skillCompass {
+    width: clamp(63px,22cqw,87px);
+  }
+
+  .skillCompass strong {
+    font-size: clamp(1.1rem,5.9cqw,1.5rem);
+  }
+
+  .skillCompass span {
+    font-size: clamp(.52rem,2.72cqw,.675rem);
+  }
+
+  .branchLabel {
+    font-size: clamp(.74rem,3.55cqw,.85rem);
+    min-height: 24px;
+    padding-inline: 1px;
+  }
+
+  .branchLabel[data-branch="4"],.branchLabel[data-branch="6"],.branchLabel[data-branch="2"] {
+    left: 17%!important;
+  }
+
+  .branchLabel[data-branch="5"],.branchLabel[data-branch="7"],.branchLabel[data-branch="3"] {
+    left: 83%!important;
+  }
+
+  .branchLabel[data-branch="0"],.branchLabel[data-branch="8"] {
+    left: 30%!important;
+  }
+
+  .branchLabel[data-branch="1"],.branchLabel[data-branch="9"] {
+    left: 70%!important;
+  }
+
+  .guides {
+    opacity: .12;
+  }
+
+  .wire {
+    stroke-width: 1.15;
+  }
+
+  #mapHelp {
+    margin-top: 7px;
+  }
+}
+
+@container (max-width:306px) {
+
+  .branchLabel[data-branch="4"] {
+    left: 18.5%!important;
+  }
+
+  .branchLabel {
+    font-size: .73rem;
+  }
+
+  .mapStar {
+    width: 24px;
+  }
+
+  .mapchapter .legend {
+    gap: 7px;
+    font-size: .72rem;
+  }
+}
