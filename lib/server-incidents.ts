@@ -61,7 +61,7 @@ export async function reportServerIncident(
       detail, reference, ...frames,
       action || (payment ? 'Reconcile Razorpay capture, plan access and payment ledger before retrying.' : 'Search Vercel logs for this reference and inspect the failing handler.'),
     ].filter(Boolean).join('\n');
-    item.result = notifyAdmin(alert.slice(0,3900)).catch(() => false);
+    item.result = notifyAdmin(alert.slice(0,3900), 'errors').catch(() => false);
     return await item.result;
   } catch { return false; }
 }

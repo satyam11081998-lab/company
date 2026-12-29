@@ -130,6 +130,7 @@ async function servePOST(req: Request) {
         ]
           .filter(Boolean)
           .join('\n'),
+        'signups',
       );
     } catch {
       /* never block a successful signup on an alert */

@@ -1,24 +1,24 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 18:12 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 20:36 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
 **Branch:** main (frontend) / main (backend)
-**Last landed:** 2026-12-29 — gemini-only-cron-rotation — backend ab98e31
-**Last sync:** 2026-12-29 18:12 UTC
+**Last landed:** 2026-12-30 — telegram-channels + iris-product-log — backend 9588294
+**Last sync:** 2026-12-29 20:36 UTC
 
 ## Last 5 commits — frontend
+- ce7793d chore(brain): lock cron/blog rule to Gemini only with model rotation (SatyamSK, 2026-12-29)
 - 1ee528b chore(brain): pause daily blog and record free-tier-only cron rule (SatyamSK, 2026-12-29)
 - 48076bf Welcome learners by name on the India dashboard and give Iris a responsive ribbon (satyam11081998-lab, 2026-12-29)
 - 7460f40 Introduce the floating Iris support assistant, in-panel feedback and offline MECE guides (satyam11081998-lab, 2026-12-29)
 - 0ba3e3d Move desktop navigation into a collapsible MECE sidebar with illustrated shortcuts and profile plan controls (satyam11081998-lab, 2026-12-29)
-- e511ae7 Verify website incident details and wait for the remounted practice form (satyam11081998-lab, 2026-12-29)
 
 ## Last 5 commits — backend
+- 9588294 Route Telegram alerts by channel and log non-sensitive Iris questions to feedback chat (SatyamSK, 2026-12-30)
 - ab98e31 Lock cron news/daily/blog jobs strictly to Gemini with free-tier model rotation (SatyamSK, 2026-12-29)
 - fe09e16 Pause daily-blog workflow and lock cron news/blog jobs to free tier only (SatyamSK, 2026-12-29)
 - 6adf74e Block automatic OpenAI spend on publishing, reserve background budgets and add interview failover before the first token (satyam11081998-lab, 2026-12-29)
 - a792b7c Pause automated blog generation before provider discovery and expose pause status on health (satyam11081998-lab, 2026-12-29)
-- aefa41d Use the verified Flash-Lite primary and one adjacent Lite backup for Iris (satyam11081998-lab, 2026-12-29)
 
 ## Open feature branches (not merged into main)
 - origin/feat/cloud-run

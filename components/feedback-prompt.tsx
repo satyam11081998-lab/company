@@ -30,11 +30,24 @@ export default function FeedbackPrompt({ onSent }: { onSent: () => void }) {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || user.is_anonymous) throw new Error('Sign in required');
-      const { error } = await supabase.from('feedback').insert({
+      const row = {
         user_id: user.id, rating: rating || null, working_well: value('working'), improve: value('improve'),
         allow_testimonial: allow, display_name: allow ? value('name') : null,
-      });
+      };
+      const { error } = await supabase.from('feedback').insert(row);
       if (error) throw error;
+      try {
+        const body = JSON.stringify({
+          rating: row.rating,
+          working_well: row.working_well,
+          improve: row.improve,
+          allow_testimonial: row.allow_testimonial,
+          display_name: row.display_name,
+        });
+        if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+          navigator.sendBeacon('/api/feedback/rating', new Blob([body], { type: 'application/json' }));
+        }
+      } catch { /* Telegram forward is optional */ }
       try { localStorage.setItem(DONE_KEY, '1'); } catch { /* storage is optional */ }
       onSent();
     } catch { fail(true); }

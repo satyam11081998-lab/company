@@ -18,7 +18,7 @@ async function diagnostic() {
     .eq('key', key).eq('value->>state', 'requested')
     .gt('updated_at', new Date(now - 120000).toISOString()).select('key').maybeSingle();
   if (!data) return reply(false, 404);
-  const notified = await notifyAdmin('MECE | TEST ONLY | Website incident alerts. No user action or customer data. No action needed.');
+  const notified = await notifyAdmin('MECE | TEST ONLY | Website incident alerts. No user action or customer data. No action needed.', 'errors');
   await db.from('crm_settings').update({
     value: { state: notified ? 'acknowledged' : 'unconfirmed' }, updated_at: new Date().toISOString(),
   }).eq('key', key).eq('value->>state', 'claimed');
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       new Date(now).toISOString() + ' | ' + area + ' | ' + kind,
       [screen, signal, status ? 'HTTP ' + status : null].filter(Boolean).join(' | '),
       kind === 'network' ? 'Check availability and connection errors.' : 'Check browser and server logs for this screen and time.',
-    ].filter(Boolean).join('\n')));
+    ].filter(Boolean).join('\n'), 'errors'));
   } catch {
     return reply(false, 503);
   }

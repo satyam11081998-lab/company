@@ -21,6 +21,17 @@ function measure(event: string) {
   try { track('Iris ' + event); } catch { /* optional */ }
 }
 
+function noteIris(payload: Record<string, unknown>) {
+  // Non-blocking product note via sendBeacon (never blocks UI or navigates away).
+  // Server applies the same sensitive-data filter before storing or alerting.
+  try {
+    const body = JSON.stringify(payload);
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      navigator.sendBeacon('/api/iris/event', new Blob([body], { type: 'application/json' }));
+    }
+  } catch { /* optional */ }
+}
+
 export default function IrisPanel({ firstName, path, market, signedIn, tier, completed, close, left }: Props) {
   const book = guides({ market, signedIn, tier });
   const page = screenTopic(path);
@@ -42,6 +53,7 @@ export default function IrisPanel({ firstName, path, market, signedIn, tier, com
     const el = dialog.current!;
     el.showModal();
     measure('opened');
+    noteIris({ event_type: 'opened', market, page });
     return () => { pending.current?.abort(); pending.current = null; el.close(); };
   }, []);
   useEffect(() => {
@@ -54,32 +66,53 @@ export default function IrisPanel({ firstName, path, market, signedIn, tier, com
     setView(next);
     setVote(null);
     if (next === 'start') select(null);
-    if (next === 'feedback') measure('feedback opened');
+    if (next === 'feedback') {
+      measure('feedback opened');
+      noteIris({ event_type: 'feedback_opened', market, page, topic: topic || undefined });
+    }
   }
   function show(id: string) {
     select({ id, source: 'instant' });
     switchView('answer');
     measure('guide opened');
+    noteIris({ event_type: 'guide_opened', market, page, topic: id });
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!draft.trim() || pending.current) return;
+    const asked = draft.trim();
+    if (!asked || pending.current) return;
+    const prevTopic = topic;
     const controller = new AbortController();
     pending.current = controller;
     setView('asking');
     setVote(null);
-    const result = await selectGuide(draft, market, page, topic, book, controller);
+    const result = await selectGuide(asked, market, page, prevTopic, book, controller);
     if (pending.current !== controller) return;
     pending.current = null;
     select(result);
     setView('answer');
     setDraft('');
     measure(result.id === 'unknown' ? 'unmatched' : 'answered');
+    // AI-routed questions are already recorded by backend /iris/help.
+    // Capture instant/local questions here (skip 'private' so sensitive text never leaves browser).
+    if (result.source === 'instant' || result.source === 'local') {
+      noteIris({
+        event_type: result.source === 'instant' ? 'instant_question' : 'question',
+        market,
+        page,
+        previous: prevTopic || undefined,
+        topic: result.id,
+        source: result.source,
+        unmatched: result.id === 'unknown',
+        question: asked,
+      });
+    }
   }
   function sent() {
     if (view === 'rating') setRated(true);
     switchView('sent');
     measure('feedback sent');
+    noteIris({ event_type: 'feedback_sent', market, page, topic: topic || undefined });
   }
   const suggestions = Array.from(new Set([
     page, ...(page === 'login' ? ['password'] : []), ...(page === 'manage' || page === 'plans' ? ['payment'] : []),
@@ -145,9 +178,9 @@ export default function IrisPanel({ firstName, path, market, signedIn, tier, com
               {!answer || answer.href === '#feedback' ? (
                 <button className={action} onClick={() => switchView('feedback')}>{answer?.action || 'Write to the team'} <ArrowRight aria-hidden className="h-4 w-4" /></button>
               ) : answer.href.startsWith('mailto:') ? (
-                <a className={action} href={answer.href} onClick={() => measure('contact clicked')}>{answer.action} <Mail className="h-4 w-4" aria-hidden /></a>
+                <a className={action} href={answer.href} onClick={() => { measure('contact clicked'); noteIris({ event_type: 'contact_clicked', market, page, topic: topic || undefined }); }}>{answer.action} <Mail className="h-4 w-4" aria-hidden /></a>
               ) : (
-                <Link href={answer.href} className={action} onClick={() => { measure('destination clicked'); close(); }}>
+                <Link href={answer.href} className={action} onClick={() => { measure('destination clicked'); noteIris({ event_type: 'destination_clicked', market, page, topic: topic || undefined }); close(); }}>
                   {answer.action} <ArrowRight className="h-4 w-4" aria-hidden />
                 </Link>
               )}
@@ -156,8 +189,8 @@ export default function IrisPanel({ firstName, path, market, signedIn, tier, com
               )}
               {answer && <div className="flex flex-wrap items-center gap-3 border-t border-border pt-2 text-xs text-muted-foreground">
                 {vote === null ? <>Did this help?
-                  <button className={textLink} onClick={() => { setVote('yes'); measure('helpful'); }}>Yes</button>
-                  <button className={textLink} onClick={() => { setVote('no'); measure('unresolved'); }}>No</button>
+                  <button className={textLink} onClick={() => { setVote('yes'); measure('helpful'); noteIris({ event_type: 'vote', helpful: true, market, page, topic: topic || undefined }); }}>Yes</button>
+                  <button className={textLink} onClick={() => { setVote('no'); measure('unresolved'); noteIris({ event_type: 'vote', helpful: false, market, page, topic: topic || undefined }); }}>No</button>
                 </> : vote === 'yes' ? <p role="status">Thanks for letting me know.</p> :
                   <p role="status">For personal help, email <a className="underline" href="mailto:team@mece.in">team@mece.in</a> or send feedback below.</p>}
               </div>}
@@ -194,7 +227,7 @@ export default function IrisPanel({ firstName, path, market, signedIn, tier, com
           {!report && <button className={textLink} onClick={() => switchView('feedback')}>
             <MessageSquarePlus aria-hidden className="h-4 w-4 text-primary" /> Send feedback
           </button>}
-          <a href="mailto:team@mece.in" className={textLink} onClick={() => measure('contact clicked')}>
+          <a href="mailto:team@mece.in" className={textLink} onClick={() => { measure('contact clicked'); noteIris({ event_type: 'contact_clicked', market, page, topic: topic || undefined }); }}>
             <Mail aria-hidden className="h-4 w-4" />{report ? 'team@mece.in' : 'Email team'}
           </a>
         </div>}

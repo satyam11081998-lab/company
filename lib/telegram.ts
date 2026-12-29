@@ -2,9 +2,12 @@
  * Server-side Telegram admin alert (frontend twin of backend
  * `services/telegram_notify.py`, same env var names).
  *
- * Used for events that must never be swallowed but must also never break the
- * request that produced them — e.g. a Razorpay webhook arriving for an
- * anonymous buyer, where money has been captured but Pro was withheld.
+ * Dedicated optional chat IDs let each alert stream live in its own chat, all
+ * falling back to TELEGRAM_CHAT_ID / TELEGRAM_ADMIN_CHAT_ID when unset:
+ *   feedback -> TELEGRAM_FEEDBACK_CHAT_ID (Iris questions, feedback, ratings)
+ *   errors   -> TELEGRAM_ERRORS_CHAT_ID   (web & browser incidents)
+ *   signups  -> TELEGRAM_SIGNUPS_CHAT_ID  (new people joining)
+ *   admin    -> TELEGRAM_CHAT_ID / TELEGRAM_ADMIN_CHAT_ID
  *
  * ALWAYS fail-safe: a missing token, a Telegram outage or a malformed chat id
  * resolves to `false`. An alerting path that can throw is worse than no
@@ -14,11 +17,24 @@
 
 const API_BASE = 'https://api.telegram.org/bot';
 
-export async function notifyAdmin(message: string): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  // Backend accepts either name (see 6a7f496); mirror that here so one env var
-  // set works for both services.
-  const chatId = process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
+export type TelegramChannel = 'admin' | 'feedback' | 'errors' | 'signups';
+
+const CHANNEL_ENV: Partial<Record<TelegramChannel, string>> = {
+  feedback: 'TELEGRAM_FEEDBACK_CHAT_ID',
+  errors: 'TELEGRAM_ERRORS_CHAT_ID',
+  signups: 'TELEGRAM_SIGNUPS_CHAT_ID',
+};
+
+export function resolveTelegramChatId(channel: TelegramChannel = 'admin'): string | undefined {
+  const envKey = CHANNEL_ENV[channel];
+  const dedicated = envKey ? process.env[envKey]?.trim() : '';
+  if (dedicated) return dedicated;
+  return process.env.TELEGRAM_CHAT_ID?.trim() || process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || undefined;
+}
+
+export async function notifyAdmin(message: string, channel: TelegramChannel = 'admin'): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = resolveTelegramChatId(channel);
   if (!token || !chatId) {
     console.warn('[telegram] not configured');
     return false;

@@ -2,7 +2,8 @@ import { withIncident, atFailure } from '@/lib/server-incidents';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { FEEDBACK_CATEGORY_IDS } from '@/lib/feedback';
+import { categoryLabel, FEEDBACK_CATEGORY_IDS } from '@/lib/feedback';
+import { notifyAdmin } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,16 +69,47 @@ async function servePOST(req: Request) {
 
   const contactEmail = (body.contact_email ?? '').toString().trim().slice(0, MAX_EMAIL) || null;
 
+  const safePath = (body.path ?? '').toString().slice(0, MAX_PATH) || null;
+  const safeContext = sanitizeContext(body.context);
+  const safeMessage = message.slice(0, MAX_MESSAGE);
+
   const { error } = await supabase.from('feedback_reports').insert({
     user_id: user?.id ?? null,
     category,
-    message: message.slice(0, MAX_MESSAGE),
+    message: safeMessage,
     contact_email: contactEmail,
-    path: (body.path ?? '').toString().slice(0, MAX_PATH) || null,
-    context: sanitizeContext(body.context),
+    path: safePath,
+    context: safeContext,
   });
 
   if (error) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 80, error);
+
+  // Best-effort alert to the dedicated feedback chat (falls back to admin chat).
+  // Never fail or delay a saved report if Telegram is unreachable.
+  try {
+    const ref = typeof safeContext.referrer === 'string' ? safeContext.referrer : '';
+    const source = ref === 'iris' ? 'Iris' : ref.startsWith('public-') ? 'Public /feedback' : 'In-app feedback';
+    const extra = [
+      typeof safeContext.entity_type === 'string' ? `Entity: ${safeContext.entity_type}` : '',
+      typeof safeContext.entity_id === 'string' ? `Entity ID: ${safeContext.entity_id}` : '',
+      typeof safeContext.viewport === 'string' ? `Viewport: ${safeContext.viewport}` : '',
+    ].filter(Boolean).join(' · ');
+    await notifyAdmin(
+      [
+        `📝 New MECE feedback (${source})`,
+        `Category: ${categoryLabel(category)} (${category})`,
+        `Page: ${safePath || '—'}`,
+        `User: ${user && !user.is_anonymous ? `${user.email || user.id}` : 'Anonymous / guest'}`,
+        contactEmail ? `Reply email: ${contactEmail}` : '',
+        extra,
+        '',
+        safeMessage,
+      ].filter((line, i) => line !== '' || i === 6).join('\n'),
+      'feedback',
+    );
+  } catch {
+    /* never fail a saved feedback report on Telegram */
+  }
   return NextResponse.json({ ok: true }, { status: 201 });
 }
 
