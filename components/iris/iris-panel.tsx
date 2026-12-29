@@ -10,7 +10,7 @@ import { guides, screenTopic, selectGuide, type IrisMarket, type Selection } fro
 import IrisMark from '@/components/iris/iris-mark';
 
 interface Props {
-  path: string; market: IrisMarket; signedIn: boolean; tier?: string; completed: number;
+  firstName: string | null; path: string; market: IrisMarket; signedIn: boolean; tier?: string; completed: number;
   close: () => void; left: boolean;
 }
 type View = 'start' | 'answer' | 'asking' | 'feedback' | 'rating' | 'sent';
@@ -21,7 +21,7 @@ function measure(event: string) {
   try { track('Iris ' + event); } catch { /* optional */ }
 }
 
-export default function IrisPanel({ path, market, signedIn, tier, completed, close, left }: Props) {
+export default function IrisPanel({ firstName, path, market, signedIn, tier, completed, close, left }: Props) {
   const book = guides({ market, signedIn, tier });
   const page = screenTopic(path);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -95,12 +95,14 @@ export default function IrisPanel({ path, market, signedIn, tier, completed, clo
       className={'fixed inset-auto bottom-3 m-0 max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] max-w-[398px] overflow-hidden rounded-2xl border border-border bg-card p-0 text-left text-foreground shadow-2xl backdrop:bg-black/15 sm:bottom-6 sm:max-h-[calc(100dvh-48px)] ' +
         (left ? 'left-3 sm:left-6' : 'right-3 sm:right-6')}>
       <div className="flex max-h-[calc(100dvh-24px)] flex-col sm:max-h-[calc(100dvh-48px)]">
-        <div className="flex shrink-0 items-center gap-3 bg-navy px-4 py-3 text-white">
-          {view === 'start' ? <IrisMark /> :
+        <div className="flex shrink-0 items-center gap-2.5 bg-navy px-3 py-2.5 text-white">
+          {view !== 'start' && (
             <button type="button" className={iconBtn} aria-label="Back to Iris" onClick={() => switchView('start')}>
               <ArrowLeft className="h-5 w-5" aria-hidden />
-            </button>}
-          <div className="flex flex-1 items-baseline gap-2">
+            </button>
+          )}
+          <IrisMark motion={view === 'asking' ? 'thinking' : draft.trim() && ask ? 'engaged' : 'idle'} />
+          <div className="flex flex-1 flex-col gap-0.5">
             <h2 className="font-display text-xl font-bold leading-none text-white">Iris</h2>
             <span className="text-xs font-medium text-white/70">MECE support</span>
           </div>
@@ -111,8 +113,8 @@ export default function IrisPanel({ path, market, signedIn, tier, completed, clo
         <div ref={body} className="min-h-0 overflow-y-auto overscroll-contain px-5 py-5">
           {view === 'start' && (
             <>
-              <h3 className="text-xl font-semibold tracking-tight">How can I help?</h3>
-              <p className="mt-1 text-sm leading-5 text-muted-foreground">Ask about MECE or jump to a page.</p>
+              <h3 className="break-words text-xl font-semibold tracking-tight">How can I help{firstName && <>, <bdi>{firstName}</bdi></>}?</h3>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">Tell me what you want to do or where you got stuck.</p>
               <div className="mt-4 divide-y divide-border border-y border-border">
                 {suggestions.map((id, i) => (
                   <button key={id} type="button" onClick={() => show(id)}
@@ -125,11 +127,11 @@ export default function IrisPanel({ path, market, signedIn, tier, completed, clo
             </>
           )}
           <div role="status" aria-live="polite">
-            {view === 'asking' && <p className="py-4 text-sm">Finding the right MECE guide...</p>}
+            {view === 'asking' && <p className="py-4 text-sm">Let me check that for you...</p>}
             {view === 'answer' && (
               <>
                 {choice?.source === 'local' && <p className="mb-2 text-xs font-semibold text-muted-foreground">Showing saved MECE help</p>}
-                {choice?.source === 'private' && <p className="mb-2 text-xs text-muted-foreground">Kept on this device. Please leave out private details.</p>}
+                {choice?.source === 'private' && <p className="mb-2 text-xs text-muted-foreground">Need help with your account? Add a reply email when you send feedback.</p>}
                 <h3 className="text-lg font-semibold leading-6">{answer?.title ?? 'I need a little more detail'}</h3>
                 <p className="mt-2 text-sm leading-[1.6] text-foreground/85">
                   {answer?.body ?? 'I can help with MECE practice, accounts or payments. Try naming the page and the step that stopped working, or ask the team directly.'}
@@ -187,7 +189,6 @@ export default function IrisPanel({ path, market, signedIn, tier, completed, clo
               <ArrowUp aria-hidden className="h-5 w-5" />
             </button>
           </form>
-          <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Gemini may match questions to MECE guides. Leave out personal and payment details.</p>
         </div>}
         {view !== 'sent' && <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border bg-muted/40 px-5 py-2">
           {!report && <button className={textLink} onClick={() => switchView('feedback')}>

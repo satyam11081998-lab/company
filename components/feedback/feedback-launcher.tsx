@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import DraggableFab from '@/components/draggable-fab';
 import { useOptionalUser } from '@/components/user-context';
 import IrisMark from '@/components/iris/iris-mark';
+import { welcomeName } from '@/lib/welcome-name';
 import IrisPanel from '@/components/iris/iris-panel';
 import { REGION_COOKIE } from '@/lib/market';
 
@@ -51,13 +52,14 @@ export default function IrisLauncher({ intl, exceptDashboard, completed = 0 }: {
         <button ref={trigger} type="button" onClick={() => setOpen(true)}
           onPointerDown={e => e.currentTarget.setPointerCapture?.(e.pointerId)}
           aria-label="Ask Iris, MECE support" aria-haspopup="dialog" aria-expanded={open}
-          className="inline-flex min-h-12 items-center gap-2 rounded-full border border-white/25 bg-navy p-2 text-sm font-semibold text-white shadow-lg shadow-black/20 transition-colors hover:bg-navy-mid focus-visible:ring-2 focus-visible:ring-primary sm:pl-3 sm:pr-5">
-          <IrisMark />
-          <span className="pr-1 sm:pr-0"><span className="hidden sm:inline">Ask </span>Iris</span>
+          className="iris-launch">
+          <IrisMark paused={open} />
+          <span><span className="hidden sm:inline">Ask </span>Iris</span>
         </button>
       </DraggableFab>
       {open && (
-        <IrisPanel path={path} market={market} signedIn={signedIn} tier={signedIn ? session?.tier : undefined}
+        <IrisPanel firstName={signedIn ? welcomeName(session?.user?.full_name, session?.user?.name) : null}
+          path={path} market={market} signedIn={signedIn} tier={signedIn ? session?.tier : undefined}
           completed={completed} close={close} left={(trigger.current?.getBoundingClientRect().left ?? innerWidth) < innerWidth / 2} />
       )}
     </>, document.body

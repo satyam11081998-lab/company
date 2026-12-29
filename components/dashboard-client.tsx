@@ -110,7 +110,11 @@ export default function DashboardClient(props: DashboardClientProps) {
     ...base,
     userState,
     name: userName,
-    greeting: new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }),
+    greeting: props.initialDaily?.date
+      ? new Date(props.initialDaily.date).toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long',
+        })
+      : '',
     streak,
     bestStreak: Math.max(streak, base.bestStreak),
     rank: rankNum,
@@ -157,7 +161,6 @@ export default function DashboardClient(props: DashboardClientProps) {
         display: 'flex',
         flexDirection: 'column',
         gap: isMobile ? 14 : 'var(--gap-section, 20px)',
-        padding: isMobile ? '14px 12px' : '24px 36px',
       }}
     >
       {/* FIRST-RUN ORIENTATION — new users only. WelcomeTour is a one-time

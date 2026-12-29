@@ -1,6 +1,6 @@
 // Offline contract and responsive tests with synthetic questions and saved feedback doubles.
 const {chromium}=require('playwright'),ts=require('typescript'),fs=require('node:fs'),assert=require('node:assert/strict');
-const files=['lib/iris','lib/feedback','components/iris/iris-panel','components/iris/iris-mark','components/draggable-fab',
+const files=['lib/welcome-name','lib/iris','lib/feedback','components/iris/iris-panel','components/iris/iris-mark','components/draggable-fab',
   'components/feedback/feedback-panel','components/feedback/feedback-launcher','components/feedback-prompt'];
 const sources={};
 for(const file of files) sources['@/'+file]=ts.transpileModule(fs.readFileSync(file+(file.startsWith('lib/')?'.ts':'.tsx'),'utf8'),{
@@ -37,7 +37,7 @@ async function test(browser,width,market){
  await page.evaluate(()=>{window.react=React});
  await page.addScriptTag({path:'node_modules/lucide-react/dist/umd/lucide-react.min.js'});
  await page.evaluate(({market,sources})=>{
-   let path='/dashboard',user={user:{is_guest:false},market,tier:'pro'};
+   let path='/dashboard',user={user:{is_guest:false,full_name:'Aditi Singh'},market,tier:'pro'};
    window.actions=[];window.events=[];window.model='history';window.sendOK=false;
    const mocks={'@/lib/market':{REGION_COOKIE:'mece_rg'},'react':React,'react-dom':ReactDOM,'lucide-react':window.LucideReact,'next/link':'a',
      'next/navigation':{usePathname:()=>path},'@/components/user-context':{useOptionalUser:()=>user},
@@ -63,7 +63,7 @@ async function test(browser,width,market){
    const api=get('@/components/feedback/feedback-launcher');
    const root=ReactDOM.createRoot(document.querySelector('#app'));
    window.render=(p,guest=false)=>{
-     path=p;user=guest?null:{user:{is_guest:false},market,tier:'pro'};
+     path=p;user=guest?null:{user:{is_guest:false,full_name:'Aditi Singh'},market,tier:'pro'};
      ReactDOM.flushSync(()=>root.render(React.createElement(guest?api.PublicIris:api.default,{key:p,completed:7})));
    };
    window.render('/dashboard');
@@ -84,6 +84,19 @@ async function test(browser,width,market){
    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth&&d.scrollHeight<=d.clientHeight+2));
  };
  await start.waitFor();
+ await shot('launcher');
+ if(width===1440){
+   const pixels=()=>start.locator('canvas').evaluate(el=>el.toDataURL());
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.waitForTimeout(100);
+   const still=await pixels();
+   await page.waitForTimeout(200);
+   assert.ok(still===await pixels(),'reduced motion stays still');
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await start.hover();
+   await page.waitForFunction(before=>document.querySelector('.iris-launch canvas').toDataURL()!==before,still);
+   await page.mouse.move(0,0);
+ }
  if(width===1440){
    const origin=await start.boundingBox();
    await page.mouse.move(origin.x+15,origin.y+15);
@@ -100,13 +113,20 @@ async function test(browser,width,market){
  }
  assert.equal(await btn('Send feedback').count(),0);
  await start.click();await dialog.waitFor();await fit();await shot('start');
+ assert.match(await dialog.innerText(),/How can I help, Aditi\?/);
+ assert.doesNotMatch(await dialog.innerText(),/gemini|openai|provider|leave out personal|backend/i);
+ const input=page.getByRole('textbox',{name:'Ask about MECE'});
+ await input.fill('I need help');
+ await dialog.locator('[data-motion="engaged"]').waitFor();
+ await input.fill('');
+ await dialog.locator('[data-motion="idle"]').waitFor();
  await btn('Help with this page').click();await page.getByRole('link',{name:'Open dashboard'}).waitFor();
  assert.equal(await page.evaluate(()=>actions.length),0);
  await ask('Where do I see my earlier practice conversations again?');
  await page.getByRole('link',{name:'Open history'}).waitFor();
  const request=await page.evaluate(()=>actions[0]);
  assert.equal(request.url,'https://backend.invalid/iris/help');
- assert.equal(request.body.market,market);assert.equal(request.body.previous,'dashboard');
+ assert.ok(!JSON.stringify(request).includes('Aditi'));assert.equal(request.body.market,market);assert.equal(request.body.previous,'dashboard');
  assert.deepEqual(Object.keys(request.body).sort(),['market','page','previous','question']);
  await fit();await shot('answer');
  await btn('No').click();await page.getByText('team@mece.in',{exact:true}).waitFor();
@@ -117,7 +137,7 @@ async function test(browser,width,market){
  assert.equal(await page.evaluate(()=>actions.length),1);
  await page.context().setOffline(false);
  await ask('My email is jane@example.invalid and my OTP is 123456');
- await page.getByText(/Kept on this device/).waitFor();
+ await page.getByText(/Add a reply email/).waitFor();
  assert.equal(await page.evaluate(()=>actions.length),1);
  await page.evaluate(()=>window.model='fail');
  await ask('Can I see my reasoning tree from last week?');
@@ -129,6 +149,7 @@ async function test(browser,width,market){
  assert.equal(await dialog.locator('a[href^="https"]').count(),0);
  await page.evaluate(()=>window.model='wait');
  await ask('How can I see all my attempts?');
+ await dialog.locator('[data-motion="thinking"]').waitFor();
  await btn('Send feedback').click();
  await page.getByLabel('Feedback message').waitFor();await fit();await shot('feedback');
  await btn('Something is broken').click();
@@ -155,6 +176,7 @@ async function test(browser,width,market){
  await page.evaluate(()=>window.render('/cases/test'));await start.waitFor({state:'detached'});
  await page.evaluate(()=>window.render('/admin'));assert.equal(await start.count(),0);
  await page.evaluate(()=>window.render('/us/pricing',true));await start.click();
+ await dialog.waitFor();assert.doesNotMatch(await dialog.innerText(),/Aditi/);
  await btn('Help with this page').click();
  assert.equal(await page.getByRole('link',{name:'Compare plans'}).getAttribute('href'),'/us/pricing');
  await btn('Close Iris').click();

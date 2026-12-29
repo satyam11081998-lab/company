@@ -22,7 +22,7 @@ import type { DashPhoto } from '@/lib/dashboard/photos';
  *
  * Replaces the three hero variants (case / streak / readiness) with one card
  * so a returning user sees the same product as a newcomer; the streak panel
- * carries the streak record and, once it exists, the readiness score.
+ * carries the current streak and, once it exists, the readiness score.
  * Every number is the viewer's own; the photo and the line are chosen on the
  * server (lib/dashboard/photos.ts, lib/dashboard/daily-lines.ts).
  */
@@ -76,29 +76,19 @@ export default function FocusHero({
       <div className="relative px-5 pb-6 pt-[164px] sm:px-7 md:max-w-[60%] md:py-7 lg:max-w-[56%] lg:pl-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="chip red" style={{ fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', fontSize: 10 }}>
-            {newcomer ? 'Your first focus case' : 'Today · partner round'}
+            Today&rsquo;s case
           </span>
           <span className="text-[11.5px] text-[var(--ink-3)]">{u.greeting}</span>
         </div>
 
-        <h1 id="focus-title" className="serif mt-3 max-w-[620px] text-[clamp(22px,2.4vw,30px)] leading-[1.18] text-[var(--ink)]">
-          {newcomer ? 'Start with profitability. It’s where most aspirants find their footing.' : title ?? 'Today’s case is on its way.'}
-        </h1>
-        <p className="mt-2 max-w-[540px] text-[13.5px] leading-[1.55] text-[var(--ink-2)]">
-          {newcomer ? (
-            <>A gentle intro. 20 minutes. No score pressure on your first three cases.</>
-          ) : (
-            <>
-              In your strongest domain. Crack it under <b className="text-[var(--ink)]">{today?.minutes || 25} min</b> and your streak hits{' '}
-              <b className="text-[var(--red)]">{u.streak + 1}</b>
-              {u.streak >= u.bestStreak - 1 ? <> — a new record</> : <> — one short of PB</>}.
-            </>
-          )}
-        </p>
-        {newcomer && title && (
-          <p className="mt-3 flex max-w-[540px] items-baseline gap-2 text-[12.5px] leading-snug text-[var(--ink-3)]">
-            <span className="shrink-0 font-semibold uppercase tracking-[0.1em] text-[10px] text-[var(--red)]">Today&apos;s case</span>
-            <span className="min-w-0 font-medium text-[var(--ink)]">{title}</span>
+        <h2 id="focus-title" className="serif mt-3 max-w-[620px] text-[clamp(22px,2.4vw,30px)] leading-[1.18] text-[var(--ink)]">
+          {title ?? 'Today’s case is on its way.'}
+        </h2>
+        {title && !progress?.attempted && (
+          <p className="mt-2 max-w-[540px] text-[13.5px] leading-[1.55] text-[var(--ink-2)]">
+            {newcomer
+              ? 'Start by saying what the client wants to decide. Then ask one question to narrow it down.'
+              : 'Before you dive in, pick one thing to work on. Try explaining why each assumption matters.'}
           </p>
         )}
 
@@ -111,7 +101,7 @@ export default function FocusHero({
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <DailyCaseCta progress={progress} startHref={primaryHref} startLabel={<><Play className="ico-sm" /> Start the case</>} pulse>
             <button type="button" className="btn ghost" style={{ color: 'var(--ink-2)', fontSize: 12.5 }} onClick={() => router.push('/practice')}>
-              {newcomer ? 'Tour first' : '10-min drill instead'}
+              Browse practice
             </button>
           </DailyCaseCta>
           <span className="ml-1.5">
@@ -142,15 +132,12 @@ export default function FocusHero({
           <span className="inline-flex items-baseline gap-1 text-[11.5px] text-[var(--ink-3)]">
             <b className="mono tnum text-[13px] text-[var(--ink)]">{today?.minutes || 25}</b> min
           </span>
-          <span aria-hidden className="h-3.5 w-px bg-[var(--line)]" />
-          <span className="inline-flex items-baseline gap-1 text-[11.5px] text-[var(--ink-3)]">
-            <b className="mono tnum text-[13px] text-[var(--ink)]">+{today?.pointsReward || 85}</b> pts
-            <b className="ml-1 text-[var(--red)]">+{today?.streakBoost || 25} streak</b>
-          </span>
-          <span aria-hidden className="h-3.5 w-px bg-[var(--line)]" />
-          <span className="text-[11.5px] text-[var(--ink-3)]">
-            {today?.firm || 'BCG'} · {today?.round || 'partner round'}
-          </span>
+          {today?.difficulty && <span className="text-[11.5px] capitalize text-[var(--ink-3)]">{today.difficulty}</span>}
+          {(today?.firm || today?.round) && (
+            <span className="text-[11.5px] text-[var(--ink-3)]">
+              {[today.firm, today.round].filter(Boolean).join(' · ')}
+            </span>
+          )}
         </div>
         <div className="mt-2.5">
           <PeerProximity u={u} />
@@ -174,17 +161,14 @@ function StreakPanel({
   inline?: boolean;
 }) {
   const filled = Math.min(u.streak, 7);
-  const safeToday = !!progress?.attempted;
+  const safeToday = u.streak > 0 && !!progress?.attempted;
   // The countdown reads the viewer's clock, so it only renders after mount —
   // server and browser would otherwise disagree on the seconds (hydration error).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const note =
-    u.streak === 0
-      ? 'Solve today’s case to start one.'
-      : u.streak >= u.bestStreak
-        ? 'Personal best.'
-        : `${u.bestStreak - u.streak} ${u.bestStreak - u.streak === 1 ? 'day' : 'days'} from your record.`;
+  const note = u.streak > 0
+    ? 'One day at a time.'
+    : 'A little practice goes a long way.';
 
   return (
     <div
@@ -214,7 +198,7 @@ function StreakPanel({
       </div>
       <div className={inline ? 'w-full' : 'mt-2.5'}>
         <p className="text-[11.5px] leading-snug text-[var(--ink-3)]">
-          {safeToday && u.streak > 0 ? <><b className="text-[var(--green)]">Safe for today.</b> {note}</> : note}
+          {safeToday && u.streak > 0 ? <><b className="text-[var(--green)]">Case attempted.</b> {note}</> : note}
         </p>
         {!newcomer && !safeToday && u.streak > 0 && (
           <div className="mt-1.5 min-h-[17px]">{mounted && <StreakExpiry minimal />}</div>

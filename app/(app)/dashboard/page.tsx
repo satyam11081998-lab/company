@@ -9,6 +9,8 @@ import { SCORE_DIMENSIONS, type ScoreDimension } from '@/lib/constants';
 import { GUESSTIMATE_DIMENSIONS, type GuesstimateDimension } from '@/lib/constants';
 import type { UserRow } from '@/lib/types';
 import { effectiveTier } from '@/lib/tier';
+import IndiaWelcome, { indiaPeriod } from '@/components/dashboard/india-welcome';
+import { welcomeName } from '@/lib/welcome-name';
 import DashboardClient from '@/components/dashboard-client';
 import IrisLauncher from '@/components/feedback/feedback-launcher';
 import WarmupCard from '@/components/dashboard/warmup-card';
@@ -260,7 +262,15 @@ export default async function DashboardPage() {
   const tier = effectiveTier(userRow);
   const streak = userRow?.streak_count ?? 0;
   const points = userRow?.points ?? 0;
-  const userName = (userRow?.name ?? authUser.email ?? 'there').split(' ')[0];
+  const isGuestSession = authUser.is_anonymous === true || userRow?.is_guest === true;
+  const firstName = isGuestSession ? null : welcomeName(
+    userRow?.full_name, userRow?.name, authUser.user_metadata?.full_name, authUser.user_metadata?.name,
+  );
+  const reviewHref = !isGuestSession && latest
+    ? lastPractice
+      ? '/history/' + lastPractice.attempt_id + '#review'
+      : latest.ranked && latest.score != null ? '/results/' + latest.id : null
+    : null;
 
   // --- peer comparison (O(1) rank, restored from the original dashboard) ---
   // Demo/showcase accounts are excluded so a seeded Pro history cannot push
@@ -360,7 +370,6 @@ export default async function DashboardPage() {
   // GUEST MODE: a guest now sees the real dashboard, so it must say plainly
   // that this is not yet an account. Sits at the very top of the page rather
   // than in a sticky bar so it is part of the content, not chrome to dismiss.
-  const isGuestSession = authUser.is_anonymous === true;
 
   // Top of the dashboard (2026-09-30): a photo of what today's case, brief and
   // guesstimate are each about, and the line of the day (IST). Pure, no I/O.
@@ -379,7 +388,17 @@ export default async function DashboardPage() {
   const top = { heroPhoto, briefPhoto, guessPhoto, line: dailyLineIN(dailyToday.date, dailyToday.case?.type, todayMeta.casePick?.cluster) };
 
   return (
-    <div className="container max-w-7xl py-10">
+    <div className="container max-w-7xl pb-10 pt-3">
+      <IndiaWelcome
+        firstName={firstName}
+        period={indiaPeriod(new Date())}
+        progress={dailyProgress}
+        returning={submissions.length > 0}
+        reviewHref={reviewHref}
+        lastKind={submissions.at(-1)?.case_type === 'guesstimate' ? 'guesstimate' : 'case'}
+        hasCase={!!dailyToday.case}
+        hasEstimate={!!dailyToday.guesstimate}
+      />
       {isGuestSession && (
         <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-primary/25 bg-primary/[0.06] px-5 py-4">
           <div className="min-w-[15rem] flex-1">
@@ -420,7 +439,7 @@ export default async function DashboardPage() {
         )}
       </PracticeReturn>}
       <DashboardClient
-        userName={userName}
+        userName={firstName ?? 'there'}
         points={points}
         readiness={readiness}
         action={action}

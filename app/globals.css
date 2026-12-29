@@ -686,3 +686,106 @@
     padding-block: 0.375rem;
   }
 }
+
+/* A shared ribbon for the movable launcher and the panel. */
+.iris-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 18px 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 13% 95%, #34438666, transparent 60%) padding-box,
+    linear-gradient(120deg, #0a142e, hsl(var(--navy)) 80%) padding-box,
+    linear-gradient(145deg,#93caff 0%,#59629c 30%,#102044 56%,#995775 90%) border-box;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.02em;
+  box-shadow: 0 3px 6px #07163120, 0 9px 26px #0d1e4526;
+  user-select: none;
+}
+.iris-launch:focus-visible { outline: 3px solid hsl(var(--primary)); outline-offset: 3px; }
+.iris-launch:is(:hover, :focus-visible) { box-shadow: 0 4px 9px #07163133, 0 9px 28px #575ac345; }
+.iris-mark {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 34% 25%, #405ce362, transparent 62%),
+              radial-gradient(ellipse at 73% 73%, #d137664f, transparent 60%), #080e25;
+  box-shadow: inset 0 0 1px 1px #9bbcff45, 0 0 12px #455bce40;
+}
+.iris-mark canvas { display:block; width:100%; height:100%; }
+.iris-still {
+  background: conic-gradient(#5bf, #9182ff, #ff5275, #5bf);
+  mask-image: radial-gradient(transparent 32%, black 33% 47%, transparent 48%);
+}
+.iris-launch .iris-mark { width: 48px; height: 48px; }
+.iris-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 52% 35% at 32% 7%, #e4efff66, transparent 79%);
+}
+.iris-mark[data-motion="thinking"], .iris-launch:hover .iris-mark {
+  box-shadow: inset 0 0 1px 1px #9bbcff80, 0 0 14px #7a8dff80;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .iris-launch, .iris-mark { transition: box-shadow .28s ease, transform .28s ease; }
+  .iris-launch:hover .iris-mark { transform: scale(1.055); }
+  .iris-launch:active .iris-mark { transform: scale(.95); }
+}
+@media (max-width: 639px) {
+  .iris-launch { gap: 5px; padding-right: 14px; }
+  .iris-launch .iris-mark { width: 42px; height: 42px; }
+}
+
+/* Adapt the greeting to the remaining space beside the navigation rail. */
+.india-welcome {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding-block: 18px 22px;
+  margin-bottom: 6px;
+}
+.india-welcome > div { width: 100%; overflow-wrap: anywhere; }
+.india-welcome h1 { font-size: clamp(25px, 3.4cqw, 38px); line-height: 1.15; }
+.india-sky {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  color: hsl(var(--foreground));
+}
+@container (min-width: 330px) {
+  .india-welcome > div { width: calc(100% - 98px); }
+  .india-sky {
+    display: block;
+    width: 260px;
+    max-width: none;
+    right: -73px;
+    bottom: calc(50% - 33px);
+    mask-image: linear-gradient(to right, transparent 37%, black 49%, black 68%, transparent 74%);
+  }
+}
+@container (min-width: 550px) {
+  .india-welcome > div { width: 62%; }
+  .india-sky { width: 45%; right: -1%; bottom: 4%; mask-image: none; }
+}
+@container (min-width: 960px) {
+  .india-welcome > div { width: 60%; min-height: 84px; display: grid; align-content: center; }
+  .india-sky { width: 43%; max-width: 475px; bottom: 0; }
+}
+.dash :is(#focus-title, #guess-title) { scroll-margin-top: 12rem; }

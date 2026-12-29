@@ -28,10 +28,7 @@ export async function getTodayMeta(
 
   if (!c) return { casePick: null };
 
-  // Honest fallbacks: if a field isn't in interview_meta, leave the consumer's
-  // own fallback to fire. We previously returned strings like 'Top Firm' /
-  // 'Partner Round' here, which made hero.tsx's `today?.firm || 'BCG'` clause
-  // dead code — users saw the made-up filler instead of the real fallback copy.
+  // Only show a firm and round when the case actually specifies them.
   const meta = (c.interview_meta || {}) as {
     firm?: string;
     round?: string;
@@ -45,8 +42,8 @@ export async function getTodayMeta(
       cluster: c.skill_cluster ?? '',
       difficulty: c.difficulty ?? 'medium',
       minutes: meta.est_minutes ?? 25,
-      firm: meta.firm ?? 'BCG',
-      round: meta.round ?? 'partner round',
+      firm: meta.firm ?? '',
+      round: meta.round ?? '',
       pointsReward: meta.points_reward ?? 85,
       // No data-model field for streak boost yet; mirror the design value until
       // a real boost rule lands in a later phase.
