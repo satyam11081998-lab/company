@@ -1,24 +1,24 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 17:51 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 18:12 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
 **Branch:** main (frontend) / main (backend)
-**Last landed:** 2026-12-29 — daily-blog-pause + free-tier-only-crons — backend fe09e16 (on top of a792b7c / 6adf74e)
-**Last sync:** 2026-12-29 17:51 UTC
+**Last landed:** 2026-12-29 — gemini-only-cron-rotation — backend ab98e31
+**Last sync:** 2026-12-29 18:12 UTC
 
 ## Last 5 commits — frontend
+- 1ee528b chore(brain): pause daily blog and record free-tier-only cron rule (SatyamSK, 2026-12-29)
 - 48076bf Welcome learners by name on the India dashboard and give Iris a responsive ribbon (satyam11081998-lab, 2026-12-29)
 - 7460f40 Introduce the floating Iris support assistant, in-panel feedback and offline MECE guides (satyam11081998-lab, 2026-12-29)
 - 0ba3e3d Move desktop navigation into a collapsible MECE sidebar with illustrated shortcuts and profile plan controls (satyam11081998-lab, 2026-12-29)
 - e511ae7 Verify website incident details and wait for the remounted practice form (satyam11081998-lab, 2026-12-29)
-- c2120f1 Separate Learning from ranked practice and reward verified case referrals with a first-plan offer (satyam11081998-lab, 2026-12-29)
 
 ## Last 5 commits — backend
+- ab98e31 Lock cron news/daily/blog jobs strictly to Gemini with free-tier model rotation (SatyamSK, 2026-12-29)
 - fe09e16 Pause daily-blog workflow and lock cron news/blog jobs to free tier only (SatyamSK, 2026-12-29)
 - 6adf74e Block automatic OpenAI spend on publishing, reserve background budgets and add interview failover before the first token (satyam11081998-lab, 2026-12-29)
 - a792b7c Pause automated blog generation before provider discovery and expose pause status on health (satyam11081998-lab, 2026-12-29)
 - aefa41d Use the verified Flash-Lite primary and one adjacent Lite backup for Iris (satyam11081998-lab, 2026-12-29)
-- 382a47a Route Iris questions through two capped Flash-Lite models with local fallback (satyam11081998-lab, 2026-12-29)
 
 ## Open feature branches (not merged into main)
 - origin/feat/cloud-run
@@ -49,7 +49,7 @@
 | **Agentic orchestrator / coach v1 (admin demos)** | any | main | **BETA (admin)** — simulation default, live mode available |
 | **AI provider router + usage + budget** | any | main | **LIVE** — live toggles, fallback to OpenAI, $10/day kill switch, Telegram alert; Gemini Live mis-filed as "Other" in the report |
 | **Email broadcasts + digests** | any | main | **LIVE** — Resend, segments, India/US audiences, targeted practice (unlisted cases, 0065) |
-| **Growth: insights + daily blog** | any | main | **PAUSED (2026-12-29) / FREE-TIER ONLY** — `/insights` public; daily blog cron paused after OpenAI spend ($14.81 / 7d via `gpt-4.1` web search + `gpt-4o` fallback); `DAILY_BLOG_ENABLED=0`, `DAILY_BLOG_FREE_ONLY=1`, `seo_writer`/`seo_critique`/`news_classify`/`daily_content` locked to `gemini`/`groq` (no OpenAI) |
+| **Growth: insights + daily blog** | any | main | **PAUSED (2026-12-29) / GEMINI-ONLY** — `/insights` public; daily blog cron paused after OpenAI spend ($14.81 / 7d); `MECE_RESUME_SCHEDULED_BLOG` hard gate (`a792b7c`), `DAILY_BLOG_ENABLED=0`, `news_classify`/`daily_content`/`seo_writer`/`seo_critique` strictly `["gemini"]` with free-tier model rotation (`ab98e31`); Google Search grounding returns 429 on free tier |
 | **Admin console** | C | main | **LIVE** — 20 sections; Status page contradicts itself; analytics windows mixed |
 | **Certificates + offer letters** | Cowork | main | **LIVE** — 5 certificates; offer_letters migration run status unknown |
 | **Testimonials, endorsements, team** | C | main | **LIVE, ISSUE** — 17 testimonials incl. the founder's own |
@@ -58,8 +58,8 @@
 
 <!-- HAND-MAINTAINED BELOW THIS LINE — sync.mjs preserves everything under this marker -->
 
-## STANDING RULE — Cron news & article/daily blog jobs MUST stay FREE-TIER ONLY (2026-12-29)
-Any cron news job (`news_classify` / `/cron/fetch-news`), daily content cron (`daily_content` / `/cron/schedule-daily*`), or article/daily blog job (`daily_blog`, `seo_writer`, `seo_critique`, `images`) **MUST run on a free tier only (Gemini / Groq)** — **NEVER OpenAI / ChatGPT or any paid tier**. Daily blog cron (`daily-blog.yml`) is **PAUSED** as of 2026-12-29 (`MECE_RESUME_SCHEDULED_BLOG` hard gate in `a792b7c`, `_openai_web_search` removed in `6adf74e`, schedule paused + free-tier lock in `fe09e16`) after `gpt-4.1` web search + `gpt-4o` fallback burned ~$14.81 in 7 days.
+## STANDING RULE — Cron news & article/daily blog jobs MUST stay GEMINI FREE-TIER ONLY (2026-12-29)
+Any cron news job (`news_classify` / `/cron/fetch-news`), daily content cron (`daily_content` / `/cron/schedule-daily*`), or article/daily blog job (`daily_blog`, `seo_writer`, `seo_critique`, `images`) **MUST run on free-tier Gemini ONLY** (`providers: ["gemini"]`, with `_GEMINI_BULK_MODELS` rotation past 20 RPD caps — `ab98e31`) — **NEVER OpenAI / ChatGPT, Groq, or any paid tier**. Daily blog cron (`daily-blog.yml`) is **PAUSED** as of 2026-12-29 (`MECE_RESUME_SCHEDULED_BLOG` hard gate in `a792b7c`, `_openai_web_search` removed in `6adf74e`, schedule paused + free-tier lock in `fe09e16`, Gemini-only lock + rotation in `ab98e31`) after `gpt-4.1` web search + `gpt-4o` fallback burned ~$14.81 in 7 days. Note: Gemini Google Search grounding returns `429` on the free-tier key (paid per-query feature) and degrades cleanly at `$0`.
 
 ## READ THIS FIRST (hand section rewritten 2026-10-06)
 The hand notes that used to live here (August "IN FLIGHT" voice work, July Vercel/Deck-Vault blockers) were all

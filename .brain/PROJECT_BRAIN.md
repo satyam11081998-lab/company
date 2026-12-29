@@ -224,12 +224,12 @@ Per-feature provider, cached 30 s, admin-toggled live (table `ai_provider_settin
 | stt | groq, openai | groq (whisper-large-v3-turbo) | openai whisper-1 (override) |
 | interviewer | groq, openai | groq (Llama 3.3 70B) | openai gpt-4o-mini (override) |
 | validity | groq, openai | groq | openai gpt-4o-mini (override) |
-| news_classify | gemini, groq | gemini (free tier only — owner policy 2026-12-29) | gemini |
+| news_classify | gemini only | gemini (free-tier rotation — owner policy 2026-12-29, `ab98e31`) | gemini |
 | gd_brief / abstract_brief | openai, gemini, groq | openai gpt-4.1 (owner directive 2026-12-24) | openai |
-| daily_content | gemini, groq | gemini (free tier only — owner policy 2026-12-29) | gemini |
+| daily_content | gemini only | gemini (free-tier rotation — owner policy 2026-12-29, `ab98e31`) | gemini |
 | voice_mode | pipeline, realtime (gpt-realtime-2.1), gemini (Gemini Live) | pipeline | not captured |
 | scoring | openai only | gpt-4o (locked) | gpt-4o |
-| seo_writer / seo_critique | gemini, groq | gemini / gemini (free tier only — owner policy 2026-12-29) | gemini |
+| seo_writer / seo_critique | gemini only | gemini / gemini (free-tier rotation — owner policy 2026-12-29, `ab98e31`) | gemini |
 | coach_planner / coach_synthesis | openai/groq | gpt-4o-mini / gpt-4o | — |
 | tts | openai, google | openai tts-1 | — |
 
