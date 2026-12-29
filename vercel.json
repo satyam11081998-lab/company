@@ -1,4 +1,5 @@
 {
+  "buildCommand": "node qa/india-welcome.cjs && next build",
   "regions": [
     "bom1"
   ],
