@@ -1,13 +1,14 @@
 'use client';
 
-import { SectionToggle, useSectionMenu } from '@/components/section-menu';
+import { NavGroup, SectionLink, StudentRail, useSectionMenu } from '@/components/section-menu';
+import { StudentPoints } from '@/components/student-account';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BarChart3, BookOpen, CalendarCheck, ChevronDown, ChevronRight, Crown, History, Home, LifeBuoy, LogOut, Search, Trophy, TrendingUp, User, UserPlus, WalletCards, X } from 'lucide-react';
+import { ChevronDown, Home, LogOut, Search, Trophy, TrendingUp, X } from 'lucide-react';
 import UsLogo from '@/components/us/brand';
 import ThemeButton from '@/components/us/theme-button';
-import { GlyphChain, GlyphTree } from '@/components/us/art';
+import { GlyphTree } from '@/components/us/art';
 import { usButton } from '@/components/us/ui';
 import { useUser } from '@/components/user-context';
 import { createClient } from '@/lib/supabase/client';
@@ -23,9 +24,7 @@ import {
  * US / Europe app shell (2026-09-26). Rendered by app/(app)/layout.tsx for
  * international accounts ONLY; India keeps AppNav + MobileBottomNav.
  *
- *   desktop  64px utility bar (logo · search · plan · theme · account) and a
- *            248px sidebar grouped Daily / Practice / Progress / Account,
- *            with the plan as a card at its foot
+ *   desktop  shared student sidebar with US-specific search and destination list
  *   mobile   compact top bar and a 4-tab bottom bar (Home · Practice ·
  *            Progress · Ranks)
  *
@@ -44,46 +43,17 @@ type NavItem = {
   icon: React.ReactNode;
   /** Active when pathname matches and, if given, ?tab= matches. */
   match: { path: string; tab?: string | null; prefix?: boolean };
-  external?: boolean;
 };
 
-const ICON = 'h-[18px] w-[18px] shrink-0';
-
-const NAV: { group: string; items: NavItem[] }[] = [
-  {
-    group: 'Daily',
-    items: [
-      { href: '/dashboard', label: 'Dashboard', icon: <Home className={ICON} strokeWidth={1.5} />, match: { path: '/dashboard' } },
-      // Today's case and market sizing live on the dashboard; this jumps to them.
-      { href: '/dashboard#today', label: 'Today’s practice', icon: <CalendarCheck className={ICON} strokeWidth={1.5} />, match: { path: '__none__' } },
-    ],
-  },
-  {
-    group: 'Practice',
-    items: [
-      { href: '/practice?tab=scored', label: 'Cases', icon: <GlyphTree className={ICON} />, match: { path: '/practice', tab: 'scored' } },
-      { href: '/practice?tab=guesstimates', label: 'Market sizing', icon: <GlyphChain className={ICON} />, match: { path: '/practice', tab: 'guesstimates' } },
-      { href: '/history', label: 'History', icon: <History className={ICON} strokeWidth={1.5} />, match: { path: '/history', prefix: true } },
-      // US Learn library (2026-09-27): public guides, open to every US account.
-      { href: '/us/learn', label: 'Learn', icon: <BookOpen className={ICON} strokeWidth={1.5} />, match: { path: '/us/learn', prefix: true } },
-    ],
-  },
-  {
-    group: 'Progress',
-    items: [
-      { href: '/leaderboard', label: 'Leaderboard', icon: <Trophy className={ICON} strokeWidth={1.5} />, match: { path: '/leaderboard' } },
-      // The dashboard's analytics block (progress, scores by type, skill map).
-      { href: '/dashboard#analytics', label: 'Analytics', icon: <BarChart3 className={ICON} strokeWidth={1.5} />, match: { path: '__none__' } },
-      { href: '/profile', label: 'Profile', icon: <User className={ICON} strokeWidth={1.5} />, match: { path: '/profile' } },
-    ],
-  },
-  {
-    group: 'Account',
-    items: [
-      { href: '/upgrade', label: 'Plans', icon: <WalletCards className={ICON} strokeWidth={1.5} />, match: { path: '/upgrade', prefix: true } },
-      { href: 'mailto:team@mece.in', label: 'Support', icon: <LifeBuoy className={ICON} strokeWidth={1.5} />, match: { path: '__none__' }, external: true },
-    ],
-  },
+const practice = [
+  { href: '/dashboard#today', label: 'Today’s practice', match: { path: '__none__' } },
+  { href: '/practice?tab=scored', label: 'Cases', match: { path: '/practice', tab: 'scored' } },
+  { href: '/practice?tab=guesstimates', label: 'Market sizing', match: { path: '/practice', tab: 'guesstimates' } },
+];
+const progress = [
+  { href: '/history', label: 'History', match: { path: '/history', prefix: true } },
+  { href: '/leaderboard', label: 'Leaderboard', match: { path: '/leaderboard' } },
+  { href: '/dashboard#analytics', label: 'Analytics', match: { path: '__none__' } },
 ];
 
 const TABS: NavItem[] = [
@@ -123,13 +93,14 @@ export default function UsAppShell({
       <a href="#app-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-[6px] focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow">
         Skip to content
       </a>
-      <TopBar menu={!workspace ? <SectionToggle {...menu} intl /> : null} />
+      <TopBar workspace={workspace} />
       {previewBar}
       <div className="flex">
-        {!workspace && menu.open && (
-          <Suspense fallback={<aside className="hidden w-[248px] shrink-0 lg:block" />}>
-            <Sidebar />
-          </Suspense>
+        {!workspace && (
+          <StudentRail region="US" {...menu}>
+            <SearchForm sidebar className="mb-3 mx-1" />
+            <Suspense fallback={null}><SidebarLinks /></Suspense>
+          </StudentRail>
         )}
         <main id="app-main" className={`min-w-0 flex-1 ${workspace ? '' : 'pb-24 lg:pb-0'}`}>
           {children}
@@ -147,7 +118,7 @@ export default function UsAppShell({
 
 /* ── Top bar ───────────────────────────────────────────────────────────── */
 
-function TopBar({ menu }: { menu: React.ReactNode }) {
+function TopBar({ workspace }: { workspace: boolean }) {
   const { user, tier } = useUser();
   const isGuest = !!user?.is_guest;
   const [searchOpen, setSearchOpen] = useState(false);
@@ -155,8 +126,8 @@ function TopBar({ menu }: { menu: React.ReactNode }) {
   useEffect(() => setSearchOpen(false), [pathname]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80">
-      <div className="flex h-16 items-center gap-3 px-3 sm:px-4 lg:gap-6 lg:px-0">
+    <header className={(workspace ? '' : 'lg:hidden ') + "sticky top-0 z-40 border-b border-border/70 bg-card/90 backdrop-blur-md supports-[backdrop-filter]:bg-card/80"}>
+      <div className="flex h-16 items-center gap-0 px-2 min-[400px]:gap-3 sm:px-4 lg:gap-6 lg:px-0">
         <div className="flex shrink-0 items-center lg:w-[248px] lg:px-5 xl:w-auto xl:min-w-[248px] xl:pr-2">
           <Link href="/dashboard" aria-label="MECE, Method for Evaluating Corporate Excellence: dashboard" className="flex items-center rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4">
             <UsLogo size="sm" tagline={false} className="xl:hidden" />
@@ -164,11 +135,10 @@ function TopBar({ menu }: { menu: React.ReactNode }) {
           </Link>
         </div>
 
-        {menu}
         <SearchForm className="hidden max-w-md flex-1 md:flex" />
         <div className="flex-1 md:hidden" />
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:pr-6">
+        <div className="flex shrink-0 items-center gap-0 min-[380px]:gap-1 sm:gap-2 lg:pr-6">
           <button
             type="button"
             onClick={() => setSearchOpen((o) => !o)}
@@ -178,14 +148,10 @@ function TopBar({ menu }: { menu: React.ReactNode }) {
           >
             {searchOpen ? <X className="h-[18px] w-[18px]" /> : <Search className="h-[18px] w-[18px]" />}
           </button>
-          {!isGuest && (
-            <Link
-              href="/upgrade"
-              className={`hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold ring-1 ring-inset transition-colors sm:inline-flex ${
-                tier === 'free' ? 'bg-primary/[0.07] text-primary ring-primary/15 hover:bg-primary/10' : 'bg-muted text-foreground ring-border hover:bg-muted/70'
-              }`}
-            >
-              {tier === 'free' ? 'Free · Upgrade' : tier === 'pro' ? 'Pro plan' : 'Lite plan'}
+          {!isGuest && <StudentPoints onLight />}
+          {!isGuest && tier === 'free' && (
+            <Link href="/upgrade" className="hidden rounded-full bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary sm:inline-flex">
+              Upgrade
             </Link>
           )}
           <ThemeButton />
@@ -208,7 +174,7 @@ function TopBar({ menu }: { menu: React.ReactNode }) {
   );
 }
 
-function SearchForm({ className = '', autoFocus = false }: { className?: string; autoFocus?: boolean }) {
+function SearchForm({ className = '', autoFocus = false, sidebar = false }: { className?: string; autoFocus?: boolean; sidebar?: boolean }) {
   const router = useRouter();
   const [q, setQ] = useState('');
   return (
@@ -221,18 +187,20 @@ function SearchForm({ className = '', autoFocus = false }: { className?: string;
         router.push(term ? `/practice?q=${encodeURIComponent(term)}` : '/practice');
       }}
     >
-      <label htmlFor={autoFocus ? 'us-search-m' : 'us-search'} className="sr-only">
+      <label htmlFor={sidebar ? 'us-search-sidebar' : autoFocus ? 'us-search-m' : 'us-search'} className="sr-only">
         Search cases and market sizing questions
       </label>
-      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search aria-hidden className={'pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ' + (sidebar ? 'text-white/65' : 'text-muted-foreground')} />
       <input
-        id={autoFocus ? 'us-search-m' : 'us-search'}
+        id={sidebar ? 'us-search-sidebar' : autoFocus ? 'us-search-m' : 'us-search'}
         type="search"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         autoFocus={autoFocus}
-        placeholder="Search cases and market sizing questions"
-        className="h-10 w-full rounded-full border border-border/80 bg-background pl-9 pr-4 text-[14px] text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        placeholder={sidebar ? 'Search practice' : 'Search cases and market sizing questions'}
+        className={sidebar
+          ? 'h-9 w-full rounded-lg border border-white/15 bg-white/[0.06] pl-9 pr-3 text-sm text-white placeholder:text-white/65 focus-visible:ring-2 focus-visible:ring-white'
+          : "h-10 w-full rounded-full border border-border/80 bg-background pl-9 pr-4 text-[14px] text-foreground placeholder:text-muted-foreground focus:border-foreground/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"}
       />
     </form>
   );
@@ -293,7 +261,7 @@ function AccountMenu() {
         </DropdownMenuItem>
         {/* @ts-ignore - JSX inferred types lack children */}
         <DropdownMenuItem asChild>
-          <Link href="/upgrade" className="w-full cursor-pointer">Plan &amp; billing</Link>
+          <Link href="/profile#plan" className="w-full cursor-pointer">Your plan</Link>
         </DropdownMenuItem>
         {/* @ts-ignore - JSX inferred types lack children */}
         <DropdownMenuItem asChild>
@@ -311,57 +279,28 @@ function AccountMenu() {
 
 /* ── Sidebar (desktop) ─────────────────────────────────────────────────── */
 
-function Sidebar() {
+function SidebarLinks() {
   const isActive = useIsActive();
-  const { user, tier } = useUser();
-  const isGuest = !!user?.is_guest;
+  const link = ({ href, label, match }: Omit<NavItem, 'icon'>) => (
+    <SectionLink key={href} href={href} label={label} active={isActive(match)} />
+  );
+  const learn = isActive({ path: '/us/learn', prefix: true });
   return (
-    <aside aria-label="Sections" className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[248px] shrink-0 flex-col border-r border-border/70 bg-card lg:flex">
-      <nav className="flex-1 overflow-y-auto px-4 py-6">
-        {NAV.map((g) => (
-          <div key={g.group} className="mb-6 last:mb-0">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{g.group}</p>
-            <ul className="mt-2 space-y-0.5">
-              {g.items.map((it) => {
-                const active = isActive(it.match);
-                const cls = `flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  active ? 'bg-primary/[0.08] font-semibold text-primary' : 'text-foreground/75 hover:bg-muted hover:text-foreground'
-                }`;
-                return (
-                  <li key={it.label}>
-                    {it.external ? (
-                      <a href={it.href} className={cls}>{it.icon}{it.label}</a>
-                    ) : (
-                      <Link href={it.href} aria-current={active ? 'page' : undefined} className={cls}>
-                        {it.icon}
-                        {it.label}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-      <Link
-        href={isGuest ? '/signup?next=/dashboard' : '/upgrade'}
-        className="group m-4 flex items-center gap-3 rounded-[14px] border border-amber-200/70 bg-gradient-to-br from-amber-50 via-card to-card p-3.5 transition-colors hover:border-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-amber-400/20 dark:from-amber-400/10"
-      >
-        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
-          {isGuest ? <UserPlus className="h-[18px] w-[18px]" strokeWidth={1.75} /> : <Crown className="h-[18px] w-[18px]" strokeWidth={1.75} />}
-        </span>
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block text-[13px] font-semibold text-foreground">
-            {isGuest ? 'Practicing as a guest' : tier === 'pro' ? 'Pro plan' : tier === 'lite' ? 'Lite plan' : 'Free plan'}
-          </span>
-          <span className="mt-0.5 block text-[12px] text-muted-foreground">
-            {isGuest ? 'Create a free account' : tier === 'free' ? 'Upgrade for the full bank' : 'Full access'}
-          </span>
-        </span>
-        <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-      </Link>
-    </aside>
+    <>
+      <SectionLink href="/dashboard" label="Dashboard" primary active={isActive({ path: '/dashboard' })} />
+      <NavGroup region="US" title="Practice" active={practice.some(e => isActive(e.match))}>
+        {practice.map(link)}
+      </NavGroup>
+      <NavGroup region="US" title="Your progress" active={progress.some(e => isActive(e.match))}>
+        {progress.map(link)}
+      </NavGroup>
+      <NavGroup region="US" title="Read & learn" active={learn}>
+        <SectionLink href="/us/learn" label="Learn" active={learn} />
+      </NavGroup>
+      <div className="mt-3 border-t border-white/10 pt-2">
+        <SectionLink href="mailto:team@mece.in" label="Support" />
+      </div>
+    </>
   );
 }
 

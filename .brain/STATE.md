@@ -1,20 +1,20 @@
-<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-28 22:32 -->
+<!-- AUTO-GENERATED above the marker by .brain/sync.mjs — do not hand-edit this section. Last run: 2026-12-29 00:05 -->
 # STATE — what is true right now
 
 **Repo:** mece (frontend: Next.js 14 / Supabase / Razorpay) + backend (FastAPI)
-**Branch:** feat/guided-practice-v2 (frontend) / feat/guided-practice-v2 (backend)
+**Branch:** feat/student-sidebar (frontend) / main (backend)
 **Last landed:** 2026-10-06 - brain-rewrite + reconstructed log 2026-09-12..2026-10-05 - frontend 1dcc819 / backend 9f71870
-**Last sync:** 2026-12-28 22:32 UTC
+**Last sync:** 2026-12-29 00:05 UTC
 
 ## Last 5 commits — frontend
-- f84721d Checkpoint unpublished Learning limits and referral schema before incident work (Codex, 2026-12-29)
-- 23e5102 Report actionable private Telegram diagnostics and mask website API failures (Codex, 2026-12-29)
+- e511ae7 Verify website incident details and wait for the remounted practice form (satyam11081998-lab, 2026-12-29)
+- c2120f1 Separate Learning from ranked practice and reward verified case referrals with a first-plan offer (satyam11081998-lab, 2026-12-29)
+- c6f9190 Report actionable private Telegram diagnostics and mask website API failures (satyam11081998-lab, 2026-12-29)
 - 89eb857 Add consent-based practice journeys, private incident alerts and collapsible IN and US dashboard menus (satyam11081998-lab, 2026-12-28)
 - 730c1e4 Add private assumption comparisons, scored-review suggestions and read-only CRM learning, campus and journey reports (satyam11081998-lab, 2026-12-28)
-- 223ffe9 Add zoom, full-screen branch navigation, replay and private image previews to reasoning maps (satyam11081998-lab, 2026-12-28)
 
 ## Last 5 commits — backend
-- 989d71d Checkpoint unpublished Interview eligibility and Learning start handling (Codex, 2026-12-29)
+- 391a5f1 Count only ranked Interviews and enforce lifetime guided starts on creation (satyam11081998-lab, 2026-12-29)
 - 80f50f5 Trace MECE incidents to failing code, provider and release without exposing student data (satyam11081998-lab, 2026-12-29)
 - 7f1f72a Mask API and interview stream failures and send fixed-category Telegram incident alerts (satyam11081998-lab, 2026-12-28)
 - 3eef109 Add live admin switching for conversation and analysis to top models (GPT-5/6/Astra, Claude 5, Gemini 4) (SatyamSK, 2026-12-28)

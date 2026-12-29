@@ -458,8 +458,8 @@ export function PlanStatus({
           <Link href="/login?next=/dashboard" className={usButton('secondary', 'sm')}>Log in</Link>
         </div>
       ) : (
-        <Link href="/upgrade" className={usButton('secondary', 'md', 'mt-4 w-full')}>
-          {tier === 'free' ? 'See plans' : 'Manage plan'} <ArrowRight aria-hidden className="h-4 w-4" />
+        <Link href={tier === 'free' ? '/upgrade' : '/profile#plan'} className={usButton('secondary', 'md', 'mt-4 w-full')}>
+          {tier === 'free' ? 'See plans' : 'View membership'} <ArrowRight aria-hidden className="h-4 w-4" />
         </Link>
       )}
     </section>

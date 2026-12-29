@@ -1,6 +1,6 @@
 'use client';
 
-import { IndiaSections, SectionToggle, useSectionMenu } from '@/components/section-menu';
+import { IndiaSections, StudentRail, useSectionMenu } from '@/components/section-menu';
 import { Suspense, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
@@ -8,8 +8,7 @@ import { usePathname } from 'next/navigation';
 import { isReturnDestination } from '@/lib/after-onboarding';
 import { useUser } from '@/components/user-context';
 import ThemeToggle from '@/components/theme-toggle';
-import TierBadge from '@/components/tier-badge';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { StudentPoints, StudentAccount } from '@/components/student-account';
 import { Button } from '@/components/ui/button';
 import { Sparkles, Menu, X, ChevronDown } from 'lucide-react';
 import {
@@ -51,7 +50,7 @@ const INDUSTRY_PRIMERS = CASEBOOK_TREE.flatMap((section) => section.children ?? 
  * Reads user from UserContext — no auth fetches here.
  */
 export default function AppNav({ children }: { children?: React.ReactNode } = {}) {
-  const { user, tier, isFree, isIntl } = useUser();
+  const { user, tier, isIntl } = useUser();
   const pathname = usePathname();
   const menu = useSectionMenu('IN');
   // Keep the whole workspace available for cases, reports and the casebook reader.
@@ -197,16 +196,15 @@ export default function AppNav({ children }: { children?: React.ReactNode } = {}
 
   return (
     <>
-    <header className={`nav-bar sticky top-0 z-40 w-full overflow-hidden max-w-[100vw]${pathname?.startsWith('/cases/') ? ' max-xl:hidden' : ''}`}>
+    <header className={`nav-bar sticky top-0 z-40 w-full overflow-hidden max-w-[100vw]${sections ? ' xl:hidden' : ''}${pathname?.startsWith('/cases/') ? ' max-xl:hidden' : ''}`}>
       <div className="container flex h-14 md:h-16 items-center justify-between">
 
         {/* Left: wordmark + nav links */}
         <div className="flex min-w-0 items-center gap-4 md:gap-6 2xl:gap-8">
           <Link href={user ? '/dashboard' : '/'} className="flex items-center group -ml-4 md:-ml-6 shrink-0 -mt-1.5">
-            <Logo variant="light" className="" />
+            <Logo variant="light" full={false} className="sm:hidden" />
+            <Logo variant="light" className="hidden sm:block" />
           </Link>
-
-          {sections && <SectionToggle {...menu} />}
 
           {/* Hamburger retired on mobile: MobileBottomNav's "More" sheet is now
               the single mobile menu, so the phone no longer has two competing
@@ -341,44 +339,11 @@ export default function AppNav({ children }: { children?: React.ReactNode } = {}
 
           {user ? (
             <div className="flex items-center gap-3">
-              <div className="hidden sm:flex items-center gap-2 border-r border-navy-mid pr-3">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-base font-medium text-primary tabular-nums">{user.points}</span>
-                  <span className="text-xs text-navy-foreground/50">pts</span>
-                </div>
-              </div>
-              <Link href="/profile" aria-label="Profile" className="flex-shrink-0 inline-flex items-center justify-center -m-2 p-2 sm:m-0 sm:p-0">
-                <span className="relative inline-block">
-                <Avatar className={`h-7 w-7 md:h-7 md:w-7 rounded-full shadow-md bg-gradient-to-br from-navy-mid/20 to-navy-mid/40 backdrop-blur-sm cursor-pointer ${tier === 'pro' ? 'ring-2 ring-primary ring-offset-1 ring-offset-background' : tier === 'lite' ? 'ring-2 ring-amber-500 ring-offset-1 ring-offset-background' : 'border border-navy-mid/30'}`}>
-                  <AvatarImage src={user.avatar_url || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.email || user.id)}`} alt={user.name || ''} />
-                  <AvatarFallback className="rounded-full bg-navy-mid text-navy-foreground text-xs font-semibold shadow-inner">
-                    {user.name?.charAt(0).toUpperCase() || user.email?.charAt(0).toUpperCase() || '?'}
-                  </AvatarFallback>
-                </Avatar>
-                {tier !== 'free' && (
-                  <span className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 ${tier === 'pro' ? 'bg-primary' : 'bg-amber-500'} text-white text-[9px] font-bold px-1.5 py-[1px] rounded-full border border-background shadow-sm uppercase leading-none z-10 whitespace-nowrap`}>
-                    {tier}
-                  </span>
-                )}
-                </span>
-              </Link>
-              {tier !== 'pro' ? (
-                <Link
-                  href="/upgrade"
-                  className="hidden md:inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover transition-colors px-2 py-1.5 border border-primary/20 rounded bg-primary/5"
-                >
-                  <Sparkles className="h-3 w-3 shrink-0" />
-                  Upgrade
-                </Link>
-              ) : (
-                // Pro users still need /upgrade — to extend to a longer plan
-                // (quarterly) or ask about institutional/college access.
-                <Link
-                  href="/upgrade"
-                  className="hidden md:inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors px-2 py-1.5 border border-border rounded"
-                >
-                  <Sparkles className="h-3 w-3 shrink-0" />
-                  Manage plan
+              <StudentPoints />
+              <StudentAccount variant="header" />
+              {tier !== 'pro' && (
+                <Link href="/upgrade" className="hidden shrink-0 items-center gap-1 rounded-md bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 md:inline-flex">
+                  <Sparkles aria-hidden className="h-3 w-3" /> Upgrade
                 </Link>
               )}
             </div>
@@ -455,21 +420,13 @@ export default function AppNav({ children }: { children?: React.ReactNode } = {}
                 <span className="font-mono text-base font-medium text-primary tabular-nums">{user.points}</span>
                 <span className="text-xs">points</span>
               </div>
-              {tier !== 'pro' ? (
+              {tier !== 'pro' && (
                 <Link
                   href="/upgrade"
                   onClick={() => setMenuOpen(false)}
                   className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-primary px-3 py-2 border border-primary/30 rounded bg-primary/5"
                 >
                   <Sparkles className="h-4 w-4" /> Upgrade to Pro
-                </Link>
-              ) : (
-                <Link
-                  href="/upgrade"
-                  onClick={() => setMenuOpen(false)}
-                  className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-muted-foreground px-3 py-2 border border-border rounded"
-                >
-                  <Sparkles className="h-4 w-4" /> Manage plan
                 </Link>
               )}
             </div>
@@ -480,11 +437,13 @@ export default function AppNav({ children }: { children?: React.ReactNode } = {}
     </header>
     {children && (
       <div className={sections ? 'flex items-start' : undefined}>
-        {sections && menu.open && (
-          <Suspense fallback={<div className="hidden w-[220px] shrink-0 xl:block" />}>
-            <IndiaSections daily={[...PRIMARY_LINKS, ...TRAILING_LINKS]} practice={PRACTICE_LINKS}
-              news={GD_LINKS} primers={PRIMER_LINKS} more={MORE_LINKS} />
-          </Suspense>
+        {sections && (
+          <StudentRail region="IN" {...menu}>
+            <Suspense fallback={null}>
+              <IndiaSections daily={[...PRIMARY_LINKS, ...TRAILING_LINKS]} practice={PRACTICE_LINKS}
+                news={GD_LINKS} primers={PRIMER_LINKS} more={MORE_LINKS} />
+            </Suspense>
+          </StudentRail>
         )}
         {children}
       </div>

@@ -102,7 +102,7 @@ export default function TopicBriefPage() {
         </div>
 
         {/* ── Tabs ───────────────────────────────────────────── */}
-        <div className="sticky top-14 z-10 -mx-6 mt-6 border-b border-border bg-muted px-6 md:top-16">
+        <div className="sticky top-14 z-10 -mx-6 mt-6 border-b border-border bg-muted px-6 md:top-16 xl:top-0">
           <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="Brief sections">
             {TABS.map((t, i) => (
               <button

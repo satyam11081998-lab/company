@@ -1,3 +1,4 @@
+import { ProfilePlan } from '@/components/student-account';
 import { Friends } from '@/components/practice-offer';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
@@ -53,6 +54,7 @@ export default async function ProfilePage() {
         <div className="mb-4 flex justify-end">
           <SignOutButton variant="standalone" />
         </div>
+        <ProfilePlan />
         {!authUser.is_anonymous && <Friends />}
         {!authUser.is_anonymous && <PracticeReminders/>}
         <ProfileClient
