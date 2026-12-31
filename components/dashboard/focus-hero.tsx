@@ -55,7 +55,7 @@ export default function FocusHero({
   return (
     <section
       aria-labelledby="focus-title"
-      className={`${dashHand.variable} relative isolate overflow-hidden rounded-[14px] border border-[var(--line)] bg-[linear-gradient(180deg,var(--hero-grad-1)_0%,var(--hero-grad-2)_100%)] md:min-h-[318px]`}
+      className={`${dashHand.variable} relative isolate overflow-hidden md:min-h-[318px]`}
     >
       {/* The photograph: a band across the top on phones, the right half from md,
           fading into the card (masks in globals.css → .dash-photo-hero). */}
@@ -174,8 +174,8 @@ function StreakPanel({
     <div
       className={`${
         inline
-          ? 'flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[12px] border border-[var(--line)] bg-[var(--card-hex)] px-4 py-3'
-          : 'w-[226px] rounded-[12px] border border-white/70 bg-white/[0.82] p-3.5 shadow-[0_1px_2px_rgba(15,28,51,0.06),0_14px_32px_-14px_rgba(15,28,51,0.35)] backdrop-blur-md dark:border-white/10 dark:bg-[#131A26]/[0.84]'
+          ? 'flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--line)] pt-4'
+          : 'streak-on-photo w-[226px] p-3.5'
       } ${className}`}
     >
       <div className={inline ? 'flex items-baseline gap-2.5' : ''}>

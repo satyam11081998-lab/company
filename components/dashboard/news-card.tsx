@@ -90,7 +90,7 @@ export function NewsCard({ u: _u, brief, photo }: NewsCardProps) {
   return (
     <section
       aria-labelledby="brief-title"
-      className="relative isolate flex min-h-[214px] overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card-hex)]"
+      className="relative isolate flex min-h-[214px] overflow-hidden"
     >
       {/* Photo: a band on phones, the left 44% from md, fading into the copy. */}
       {photo && (

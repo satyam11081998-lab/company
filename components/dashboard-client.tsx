@@ -3,11 +3,11 @@
 import { VARIANTS, type UserVariant } from '@/components/dashboard/hero';
 import FocusHero from '@/components/dashboard/focus-hero';
 import { HOME_PHOTOS } from '@/lib/home/photos';
-import { ConstellationSection } from '@/components/dashboard/constellation';
-import { CommandPanel } from '@/components/dashboard/command-panel';
+import StudyProgress from '@/components/dashboard/study-progress';
+import type { InterviewTrend } from '@/lib/dashboard/interview-trend';
+import './dashboard/lines.css';
 import { NewsCard } from '@/components/dashboard/news-card';
 import { GuesstimateCard } from '@/components/dashboard/guesstimate-card';
-import { ConsistencyCard } from '@/components/dashboard/consistency-card';
 import { RecentCard } from '@/components/dashboard/recent-card';
 import GettingStartedChecklist from '@/components/dashboard/getting-started-checklist';
 import WelcomeTour from '@/components/onboarding/welcome-tour';
@@ -26,7 +26,6 @@ import type { PeerProximityData } from '@/lib/dashboard/peer-proximity';
 import type { ProofRailData } from '@/lib/dashboard/proof-rail';
 import type { SkillGraphData } from '@/lib/dashboard/skill-graph';
 import { currentTier, nextTier as careerNextTier, pointsToNextTier } from '@/lib/career-tiers';
-import { useIsMobile } from '@/hooks/use-is-mobile';
 
 export interface DashboardClientProps {
   userName: string;
@@ -47,7 +46,8 @@ export interface DashboardClientProps {
   guesstimateSkills?: Partial<Record<GuesstimateDimension, number>>;
   guesstimateCount?: number;
   heatmap: import('@/lib/dashboard/heatmap').HeatmapData;
-  growthDeltas: GrowthDelta[];
+  growthDeltas?: GrowthDelta[];
+  trend?: InterviewTrend;
   activityFeed: ActivityItem[];
   peerProximity: PeerProximityData;
   cohortActivity?: any[]; // LiveTape removed; prop kept optional so page.tsx doesn't need to change.
@@ -129,7 +129,7 @@ export default function DashboardClient(props: DashboardClientProps) {
     tier: tierNow.name,
     nextTier: tierNext.name,
     toNext: toNextPts,
-    trajectory: trajectory.length > 1 ? trajectory : base.trajectory,
+    trajectory,
     weekCases: base.weekCases,
     sessionMinutes: base.sessionMinutes,
     heatmap,
@@ -148,21 +148,8 @@ export default function DashboardClient(props: DashboardClientProps) {
     line: 'Structure first. Numbers second. The story, always.',
   };
 
-  // Mobile layout switch. Below 768px every grid stacks to a single column
-  // and outer padding tightens so the page doesn't waste edge space on a
-  // phone. Inline styles can't respond to CSS media queries, so we read the
-  // viewport once via useIsMobile and pick the template.
-  const isMobile = useIsMobile();
-
   return (
-    <div
-      className="dash density-balanced"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: isMobile ? 14 : 'var(--gap-section, 20px)',
-      }}
-    >
+    <div className="dash density-balanced ruled-dashboard">
       {/* FIRST-RUN ORIENTATION — new users only. WelcomeTour is a one-time
           modal (self-gated via localStorage); the checklist persists until the
           first actions are done. Neither renders for established users. */}
@@ -189,13 +176,7 @@ export default function DashboardClient(props: DashboardClientProps) {
       />
 
       {/* NEWS + GUESSTIMATE */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile || props.intl ? '1fr' : '1.5fr 1fr',
-          gap: isMobile ? 12 : 'var(--gap-grid, 16px)',
-        }}
-      >
+      <div className="ruled-daily">
         {/* GD news briefs are India-only; the guesstimate takes the full row. */}
         {!props.intl && <NewsCard u={u} brief={props.initialDaily?.brief || undefined} photo={top.briefPhoto} />}
         <GuesstimateCard
@@ -206,38 +187,9 @@ export default function DashboardClient(props: DashboardClientProps) {
         />
       </div>
 
-      {/* CONSTELLATION SKILL TREE */}
-      <ConstellationSection
-        u={u}
-        // Always show the full constellation — the prior `filter='prof'` for
-        // mid users dimmed every non-profitability node to 0.25 opacity,
-        // which read as "the whole map is washed out". Owner directive
-        // 2026-06-07: every cluster should render at full saturation.
-        filter="all"
-        userState={u.userState ?? 'mid'}
-        skillGraph={skillGraph}
-        nodeTargets={nodeTargets}
-        // Personal recent activity feeds the side panel's "Recent attempts"
-        // list, filtered by the selected node's cluster.
-        recentFeed={activityFeed}
-        hideLearn={props.intl}
-      />
-
-      {/* COMMAND PANEL */}
-      <CommandPanel u={u} show={{ session: true, progress: true, growth: true }} />
-
-      {/* CONSISTENCY + RECENT */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
-          gap: isMobile ? 12 : 'var(--gap-grid, 20px)',
-          alignItems: 'start',
-        }}
-      >
-        <ConsistencyCard u={u} />
-        <RecentCard u={u} />
-      </div>
+      <StudyProgress user={u} trend={props.trend} graph={skillGraph} targets={nodeTargets}
+        heatmap={heatmap} feed={activityFeed} hideLearn={props.intl} />
+      <div className="ruled-recent"><RecentCard u={u} /></div>
     </div>
   );
 }

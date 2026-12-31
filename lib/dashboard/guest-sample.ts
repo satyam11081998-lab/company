@@ -1,3 +1,4 @@
+import { interviewTrend } from './interview-trend';
 /**
  * Sample dashboard data for the logged-out PREVIEW.
  *
@@ -62,14 +63,14 @@ function sampleSubmissions(): ReadinessSubmission[] {
   return out as unknown as ReadinessSubmission[];
 }
 
-/** A believable 12-week activity heatmap (7 rows/day × 12 cols/week). */
+/** A believable 52-week activity heatmap (7 rows/day × 52 cols/week). */
 function sampleHeatmap() {
   const weeks: number[][] = [];
-  for (let w = 0; w < 12; w++) {
+  for (let w = 0; w < 52; w++) {
     const col: number[] = [];
     for (let d = 0; d < 7; d++) {
       // Denser toward recent weeks; occasional rest days.
-      const base = w >= 8 ? 3 : w >= 5 ? 2 : 1;
+      const base = w >= 48 ? 3 : w >= 45 ? 2 : 1;
       const jitter = (w * 7 + d) % 4;
       col.push(jitter === 0 ? 0 : Math.min(4, base + (jitter % 2)));
     }
@@ -107,6 +108,7 @@ export function buildGuestDashboardProps(): DashboardClientProps {
     quota,
     benchmark: { structure: 18, quantitative: 14, synthesis: 15, business_judgment: 11, creativity: 7, presence: 8 },
     trajectory,
+    trend: interviewTrend(submissions, submissions.map((_, i) => 'Practice case ' + (i + 1)), new Date()),
     submissions,
     rankNum: 214,
     totalUsers: 8214,
@@ -129,7 +131,7 @@ export function buildGuestDashboardProps(): DashboardClientProps {
     ],
     peerProximity: { competitor: null, newAspirantsThisWeek: 37 },
     proofRail: { names: ['Aarav', 'Diya', 'Kabir', 'Ananya', 'Vivaan'], totalStartedToday: 128 },
-    // Empty → ConstellationSection renders its built-in mock constellation.
+    // Guests can explore practice prompts without a mastery record.
     skillGraph: {
       nodes: [],
       edges: [],

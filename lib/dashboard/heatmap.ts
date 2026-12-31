@@ -2,6 +2,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 
 export interface HeatmapData {
   weeks: number[][];
+  through?: string;
   totalCases: number;
   maxStreak: number;
   weeklyCadence: number;
@@ -26,7 +27,7 @@ export async function getHeatmap(supabase: SupabaseClient, userId: string): Prom
   const emptyWeeks = Array.from({ length: 52 }, () => Array(7).fill(0));
   
   if (error || !submissions) {
-    return { weeks: emptyWeeks, totalCases: 0, maxStreak: 0, weeklyCadence: 0, cohortCadence: 2.8 };
+    return { weeks: emptyWeeks, through: getIstDate(now), totalCases: 0, maxStreak: 0, weeklyCadence: 0, cohortCadence: 2.8 };
   }
 
   const counts: Record<string, number> = {};
@@ -56,13 +57,7 @@ export async function getHeatmap(supabase: SupabaseClient, userId: string): Prom
       const key = getIstDate(currentDay);
       const count = counts[key] || 0;
       
-      let v = 0;
-      if (count === 1) v = 1;
-      else if (count === 2) v = 2;
-      else if (count === 3) v = 3;
-      else if (count >= 4) v = 4;
-      
-      week.push(v);
+      week.push(count);
       totalCases += count;
       if (count > 0) {
         activeDays++;
@@ -91,6 +86,7 @@ export async function getHeatmap(supabase: SupabaseClient, userId: string): Prom
 
   return {
     weeks: out,
+    through: getIstDate(now),
     totalCases,
     maxStreak,
     weeklyCadence,

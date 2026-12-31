@@ -22,7 +22,7 @@ import GuestStartButton from '@/components/guest/guest-start-button';
 // than deleted so the diff stays reviewable; safe to remove in a follow-up.
 import { getDailyTodayServerSide } from '@/lib/daily-server';
 import { getHeatmap } from '@/lib/dashboard/heatmap';
-import { getGrowthDeltas } from '@/lib/dashboard/growth-deltas';
+import { interviewTrend } from '@/lib/dashboard/interview-trend';
 import { getActivityFeed as getRecent } from '@/lib/dashboard/recent';
 import { getCohortActivity } from '@/lib/dashboard/activity-feed';
 import { getPeerProximity } from '@/lib/dashboard/peer-proximity';
@@ -182,7 +182,7 @@ export default async function DashboardPage() {
   // Parallel fetches for performance. The users query is removed from this
   // Promise.all — replaced by the cached layoutUserRow above. One fewer DB
   // round-trip per dashboard render.
-  const [rawSubsRes, attemptsRes, benchmarkRes, heatmap, growthDeltas, activityFeed, peerProximity, cohortActivity, proofRail, skillGraph] = await Promise.all([
+  const [rawSubsRes, attemptsRes, benchmarkRes, heatmap, activityFeed, peerProximity, cohortActivity, proofRail, skillGraph] = await Promise.all([
     supabase
       .from('submissions')
       // Only what this page reads (2026-10-07). The full answer text and the
@@ -210,7 +210,6 @@ export default async function DashboardPage() {
       return exclDemo ? q.not('user_id', 'in', exclDemo) : q;
     })(),
     getHeatmap(supabase, authUser.id),
-    getGrowthDeltas(supabase, authUser.id),
     getRecent(supabase, authUser.id),
     getPeerProximity(svc, authUser.id, content),
     getCohortActivity(svc, content),
@@ -388,7 +387,7 @@ export default async function DashboardPage() {
   const top = { heroPhoto, briefPhoto, guessPhoto, line: dailyLineIN(dailyToday.date, dailyToday.case?.type, todayMeta.casePick?.cluster) };
 
   return (
-    <div className="container max-w-7xl pb-10 pt-3">
+    <div className="india-dashboard container max-w-7xl pb-10 pt-3">
       <IndiaWelcome
         firstName={firstName}
         period={indiaPeriod(new Date())}
@@ -400,7 +399,7 @@ export default async function DashboardPage() {
         hasEstimate={!!dailyToday.guesstimate}
       />
       {isGuestSession && (
-        <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-primary/25 bg-primary/[0.06] px-5 py-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t py-4">
           <div className="min-w-[15rem] flex-1">
             <p className="text-[14px] font-semibold text-foreground">
               You&apos;re practising without an account
@@ -458,7 +457,7 @@ export default async function DashboardPage() {
         guesstimateSkills={guesstimateSkills}
         guesstimateCount={guesstimateCount}
         heatmap={heatmap}
-        growthDeltas={growthDeltas}
+        trend={interviewTrend(submissions, (rawSubs ?? []).map((row: any) => row.cases?.title), new Date())}
         activityFeed={activityFeed}
         peerProximity={peerProximity}
         cohortActivity={cohortActivity}
@@ -471,14 +470,14 @@ export default async function DashboardPage() {
         top={top}
       />
       {!hasRealScore && (
-        <div className="mt-6">
+        <div className="lined-extra">
           <WarmupCard caseId={dailyToday.case?.id ?? null} guessId={dailyToday.guesstimate?.id ?? null} />
         </div>
       )}
       {/* Study a solution — case decompositions + cohort stats, with the
           attempt gate stated honestly. Renders nothing when there is nothing
           to show, and never blocks the dashboard if it fails. */}
-      <div className="mt-6">
+      <div className="lined-extra lined-study">
         <SolutionStudySection user={userRow as UserRow | null} userId={authUser?.id ?? null} market={content} />
       </div>
       <IrisLauncher completed={submissions.length} />

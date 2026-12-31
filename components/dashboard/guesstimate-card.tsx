@@ -91,7 +91,7 @@ export function GuesstimateCard({ u: _u, daily, progress, photo }: GuesstimateCa
   return (
     <section
       aria-labelledby="guess-title"
-      className="relative isolate flex min-h-[214px] flex-col overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--card-hex)] px-5 pb-4 pt-4"
+      className="relative isolate flex min-h-[214px] flex-col overflow-hidden px-5 pb-4 pt-4"
     >
       {/* Photo: top-right, fading out to the left and downward (two layers). */}
       {photo && (

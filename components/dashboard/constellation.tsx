@@ -1,5 +1,7 @@
 'use client';
 
+import { CLUSTER_TO_CASEBOOK_SLUG } from '@/lib/dashboard/skill-briefs';
+
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -97,15 +99,7 @@ export const CLUSTERS: Record<string, ClusterInfo> = {
 // "getting started" overview so the click is never dead and never lands on
 // the older /learn/[slug] toolkit page (the prior build the owner wants kept
 // but explicitly NOT used as the destination for this dashboard).
-export const CLUSTER_TO_CASEBOOK_SLUG: Record<string, string> = {
-  prof: 'core-frameworks/profitability',
-  size: 'getting-started/six-case-types',
-  pri: 'core-frameworks/pricing',
-  ent: 'core-frameworks/market-entry',
-  ma: 'core-frameworks/m-and-a',
-  ops: 'getting-started/six-case-types',
-  soft: 'core-frameworks/structuring-fundamentals',
-};
+export { CLUSTER_TO_CASEBOOK_SLUG } from '@/lib/dashboard/skill-briefs';
 
 /* ─────────────── nodesForUser ─────────────── */
 
