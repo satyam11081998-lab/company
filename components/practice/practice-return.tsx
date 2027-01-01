@@ -5,8 +5,8 @@ import {progress, questionFor, taskFor, type CheckEvent} from '@/lib/practice/fo
 
 type Saved = {attempt_id:string; updated_at:string; practice_check_events:CheckEvent[]};
 
-export default async function PracticeReturn({userId,history=false,children=null}:{
-  userId:string; history?:boolean; children?:ReactNode;
+export default async function PracticeReturn({userId,history=false,children=null,timeZone}:{
+  userId:string; history?:boolean; children?:ReactNode; timeZone?:string;
 }) {
   const db=createClient();
   // The dashboard needs only a reference and check outcomes, never a CV,
@@ -29,7 +29,8 @@ export default async function PracticeReturn({userId,history=false,children=null
     const q=questionFor(row.attempt_id,task);
     const state=progress(q,log);
     return [{id:row.attempt_id,title:attempt.case_title,label:state.label,skill:q.skill,complete:state.complete,
-      date:new Date(row.updated_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}];
+      date:new Date(row.updated_at).toLocaleDateString(timeZone ? 'en-US' : 'en-GB',
+        {timeZone,day:'numeric',month:'short',year:'numeric'})}];
   });
   if(!rows.length) return <>{children}</>;
   const next=rows.find(row=>!row.complete);

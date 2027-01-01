@@ -120,10 +120,10 @@ export function Greeting({ greeting, firstName }: { greeting: string; firstName:
   return (
     <header className="india-welcome">
       <div>
-        <h1 className="serif text-foreground">
-          {greeting}{firstName ? <>, {firstName}</> : null}<span className="text-primary">.</span>
+        <h1 className="text-balance font-semibold tracking-[-0.045em] text-foreground">
+          {greeting}{firstName && <>, <bdi>{firstName}</bdi></>}<span className="text-primary">.</span>
         </h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">Let&apos;s make progress toward your goals today.</p>
+        <p className="mt-2 text-pretty text-sm leading-relaxed text-muted-foreground sm:text-[15px]">Let&apos;s make progress toward your goals today.</p>
       </div>
     </header>
   );

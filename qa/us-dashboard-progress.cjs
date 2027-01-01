@@ -114,6 +114,10 @@ assert.doesNotMatch(html.replace(/<[^>]+>/g,''),/₹|Fundae|PPO Chaser|guesstima
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(new Set(ids).size,ids.length);
 const guest = render({...props([]),isGuest:true,points:0,todayCase:null,todaySizing:null});
+assert.ok(guest.indexOf('us-welcome') < guest.indexOf('Sign up free'));
+const followUp = render({...props(rows),todayCase,todaySizing,followUp:React.createElement('section',{},'Try another problem')});
+assert.ok(followUp.indexOf('us-welcome') < followUp.indexOf('Try another problem'));
+assert.ok(followUp.indexOf('Try another problem') < followUp.indexOf('id="today"'));
 assert.match(guest,/Sign up free/);
 assert.match(guest,/Browse market sizing/);
 assert.match(guest,/Your first scored case interview/);

@@ -16,6 +16,14 @@
   border-top: 1px solid var(--line);
 }
 .us-lines .us-welcome > [aria-hidden] { opacity: .76; }
+.us-lines > [aria-label="Private follow-ups"] {
+  margin: 0;
+  padding: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
 .us-lines .us-focus .streak-on-photo {
   position: absolute;
   bottom: 20px;

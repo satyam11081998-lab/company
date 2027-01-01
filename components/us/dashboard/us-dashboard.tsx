@@ -29,6 +29,7 @@ export interface UsDashboardProps {
   points: number;
   progress: ReturnType<typeof usProgress>;
   limitedHistory?: boolean;
+  followUp?: React.ReactNode;
   todayCase: UsTodayItem | null;
   todaySizing: UsTodayItem | null;
   tier: 'free' | 'lite' | 'pro';
@@ -47,8 +48,13 @@ export default function UsDashboard(p: UsDashboardProps) {
   return (
     <div className="us-dashboard container max-w-7xl pb-10 pt-3">
       <div className="dash density-balanced ruled-dashboard us-lines">
+        <div className="us-welcome relative isolate overflow-hidden">
+          <SkylineBanner dayKey={today} />
+          <Greeting greeting={greetingFor(p.tz)} firstName={p.firstName} />
+        </div>
+        {p.followUp}
         {p.isGuest && (
-          <div className="border-b border-border flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="border-t border-border flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
               <IconChip tone="sky" size="sm"><UserRound /></IconChip>
               <p className="text-[14px] text-foreground">
@@ -63,10 +69,6 @@ export default function UsDashboard(p: UsDashboardProps) {
           </div>
         )}
 
-        <div className="us-welcome relative isolate overflow-hidden">
-          <SkylineBanner dayKey={today} />
-          <Greeting greeting={greetingFor(p.tz)} firstName={p.firstName} />
-        </div>
         <div className="us-focus relative isolate overflow-hidden">
           <TodayPractice item={p.todayCase} className="us-awaiting" daily={{ dateLabel: longDate(p.tz), dayKey: today }} />
           <Streak count={p.streak} timestamps={p.model.recentTimestamps} tz={p.tz} className="streak-on-photo" />

@@ -131,8 +131,8 @@ export default async function UsDashboardPage({
 
   return (
     <>
-      {!isGuest && <div className="container max-w-7xl"><PracticeReturn userId={authUser.id}/></div>}
       <UsDashboard
+        followUp={!isGuest && <PracticeReturn userId={authUser.id} timeZone={tz} />}
         firstName={isGuest ? null : firstName}
         tz={tz}
         model={model}
