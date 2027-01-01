@@ -7,8 +7,9 @@ import type { HeatmapData } from '@/lib/dashboard/heatmap';
 import type { UserVariant } from './hero';
 import SkillCompass, { type CompassProps } from './skill-compass';
 
-const format = (n: number) => n.toLocaleString('en-IN');
-const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+const numbers = (us:boolean) => (n:number) => n.toLocaleString(us ? 'en-US' : 'en-IN');
+const dates = (timeZone?:string, calendar=false) => new Intl.DateTimeFormat(timeZone?'en-US':'en-GB',
+  {timeZone:calendar?'UTC':timeZone ?? 'Asia/Kolkata',day:'numeric',month:'short'});
 
 function Period({ values, value, onChange, label }: {
   values: number[]; value: number; onChange: (value: number) => void; label: (n: number) => string;
@@ -18,7 +19,8 @@ function Period({ values, value, onChange, label }: {
   ))}</div>;
 }
 
-function Scores({ trend, readiness }: { trend?: InterviewTrend; readiness: number | null }) {
+function Scores({ trend, readiness, timeZone }: { trend?: InterviewTrend; readiness: number | null; timeZone?:string }) {
+  const day = dates(timeZone);
   const [window, setWindow] = useState(10);
   const [index, setIndex] = useState(-1);
   const points = trend?.points.slice(-window) ?? [];
@@ -33,7 +35,7 @@ function Scores({ trend, readiness }: { trend?: InterviewTrend; readiness: numbe
       <Period values={[5,10]} value={window} label={n => 'Last ' + n}
         onChange={n => { setWindow(n); setIndex(-1); }} /></div>
     <div className="metricline">
-      <div><b>{readiness ?? '–'}</b><small>Readiness</small></div>
+      <div><b>{readiness ?? '-'}</b><small>{timeZone?'First-attempt average':'Readiness'}</small></div>
       <div><b>{trend?.best ?? '–'}</b><small>Best score</small></div>
       <div><b>{trend?.week ?? 0}</b><small>Scored this week</small></div>
     </div>
@@ -86,7 +88,11 @@ function Momentum({ trend }: { trend?: InterviewTrend }) {
   </section>;
 }
 
-function Ladder({ points }: { points: number }) {
+function Ladder({ points, us }: { points: number; us:boolean }) {
+  const format = numbers(us);
+  const level = (name:string) => us
+    ? ({'Fundae Machine':'Framework Builder','PPO Chaser':'Offer Contender'} as Record<string,string>)[name] ?? name
+    : name;
   const [expanded, toggle] = useState(false);
   const current = currentTier(points);
   const next = nextTier(points);
@@ -95,20 +101,24 @@ function Ladder({ points }: { points: number }) {
       <button className="quiet" type="button" aria-expanded={expanded} aria-controls="tiers"
         onClick={() => toggle(!expanded)}>{expanded ? 'Hide levels' : 'All levels'}</button></div>
     <div className="rungs">
-      <div><b>{current.name}</b><span>{format(points)} points</span></div>
+      <div><b>{level(current.name)}</b><span>{format(points)} points</span></div>
       <div className="track" role="progressbar" aria-label="Progress through current level"
         aria-valuenow={Math.round(100*tierProgress(points))}><i style={{width:100*tierProgress(points)+'%'}}/></div>
-      <div>{next ? <><b>{next.name}</b><span>{format(next.threshold-points)} points to go</span></> : <b>Highest level reached</b>}</div>
+      <div>{next ? <><b>{level(next.name)}</b><span>{format(next.threshold-points)} points to go</span></> : <b>Highest level reached</b>}</div>
     </div>
     {expanded && <ol id="tiers">{CAREER_TIERS.map(tier => (
       <li className={tier === current ? 'here' : ''} key={tier.name}>
-        <span>{tier.name}{tier === current ? ' · You' : ''}</span><b>{format(tier.threshold)} pts</b>
+        <span>{level(tier.name)}{tier === current ? ' · You' : ''}</span><b>{format(tier.threshold)} pts</b>
       </li>
     ))}</ol>}
   </section>;
 }
 
-function Activity({ data, streak }: { data: HeatmapData; streak: number }) {
+type CalendarData = Pick<HeatmapData,'weeks'|'through'>;
+function Activity({ data, streak, timeZone }: { data: CalendarData; streak: number; timeZone?:string }) {
+  const day = dates(timeZone,true);
+  const monthName = new Intl.DateTimeFormat(timeZone?'en-US':'en-GB',{month:'short',timeZone:'UTC'});
+  const format = numbers(!!timeZone);
   const [span, setSpan] = useState(13);
   const [age, setAge] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
@@ -125,7 +135,7 @@ function Activity({ data, streak }: { data: HeatmapData; streak: number }) {
     const offset = counts.length - i - 1;
     const date = new Date(end - offset * 86400000);
     return { offset, count, label: day.format(date)+' · '+count+(count === 1?' submission':' submissions'),
-      month: date.toLocaleDateString('en-GB',{month:'short',timeZone:'Asia/Kolkata'}) };
+      month: monthName.format(date) };
   });
   return <section className="activity">
     <div className="sectitle"><h2>Submission activity</h2>
@@ -161,12 +171,12 @@ function Activity({ data, streak }: { data: HeatmapData; streak: number }) {
 }
 
 export default function StudyProgress({ user, trend, heatmap, ...compass }: CompassProps & {
-  user: UserVariant; trend?: InterviewTrend; heatmap: HeatmapData;
+  user: Pick<UserVariant,'readiness'|'totalPoints'|'streak'>; trend?: InterviewTrend; heatmap: CalendarData;
 }) {
   return <section id="studyProgress" aria-label="Practice progress">
-    <div className="analytics"><Scores trend={trend} readiness={user.readiness}/><Momentum trend={trend}/></div>
+    <div className="analytics"><Scores timeZone={compass.timeZone} trend={trend} readiness={user.readiness}/><Momentum trend={trend}/></div>
     <SkillCompass {...compass}/>
-    <Ladder points={user.totalPoints}/>
-    <Activity data={heatmap} streak={user.streak}/>
+    <Ladder us={!!compass.timeZone} points={user.totalPoints}/>
+    <Activity timeZone={compass.timeZone} data={heatmap} streak={user.streak}/>
   </section>;
 }

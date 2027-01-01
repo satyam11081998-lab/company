@@ -11,7 +11,8 @@ export type InterviewTrend = ReturnType<typeof interviewTrend>;
 
 // The dashboard reader already masks unranked submissions. Keep breakdowns
 // on the server and send the client only chart points and aggregate means.
-export function interviewTrend(rows: Row[], titles: (string | null | undefined)[], now: Date) {
+export function interviewTrend(rows: Row[], titles: (string | null | undefined)[], now: Date,
+  localDay?: (date: Date | string) => string) {
   const eligible = rows.flatMap((row, index) => {
     if (row.score == null || !Number.isFinite(row.score) || row.is_first_attempt === false ||
         row.case_type === 'guesstimate') return [];
@@ -22,6 +23,9 @@ export function interviewTrend(rows: Row[], titles: (string | null | undefined)[
   const midnight = new Date(now.getTime() + 19800000);
   midnight.setUTCHours(0, 0, 0, 0);
   const monday = midnight.getTime() - ((midnight.getUTCDay() + 6) % 7) * 86400000 - 19800000;
+  // US viewers use their local calendar, including the week of a DST change.
+  const weekStart = localDay ? Date.parse(localDay(now)) : 0;
+  const localMonday = weekStart - ((new Date(weekStart).getUTCDay()+6)%7)*86400000;
   const dimensions = SCORE_DIMENSIONS.map(key => {
     const average = (set: typeof last) => {
       const values = set.flatMap(r => {
@@ -37,7 +41,8 @@ export function interviewTrend(rows: Row[], titles: (string | null | undefined)[
   return {
     points: last.map(({ score, title, date }) => ({ score, title, date })),
     best: eligible.reduce<number | null>((best, { score }) => Math.max(best ?? 0, score), null),
-    week: eligible.filter(r => Date.parse(r.date) >= monday && Date.parse(r.date) <= now.getTime()).length,
+    week: eligible.filter(r => Date.parse(r.date) <= now.getTime() &&
+      (localDay ? Date.parse(localDay(r.date)) >= localMonday : Date.parse(r.date) >= monday)).length,
     dimensions,
   };
 }

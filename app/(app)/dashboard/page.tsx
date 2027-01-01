@@ -172,9 +172,8 @@ export default async function DashboardPage() {
   // Fetch daily content first since other queries (proof rail) depend on it
   const dailyToday = await getDailyTodayServerSide('session', content);
 
-  // US / Europe accounts get the US dashboard (2026-09-26 redesign). It runs
-  // its own three owner-scoped reads; nothing below this line runs for them,
-  // and nothing below this line changed for India.
+  // US / Europe accounts share progress components with India but load their
+  // own practice records and market-specific content.
   if (content === 'US') {
     return <UsDashboardPage authUser={authUser} userRow={layoutUserRow} daily={dailyToday} />;
   }

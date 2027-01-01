@@ -9,13 +9,19 @@ import type { ActivityItem } from '@/lib/dashboard/recent';
 import { exercises, positions, type Prompt } from './skill-prompts';
 import { CLUSTER_TO_CASEBOOK_SLUG } from '@/lib/dashboard/skill-briefs';
 
+type BranchNode = Pick<SkillNodeData,'id'|'cluster'|'lbl'|'s'|'attempts'|'best'> & {
+  average?: number | null; practiced?: number; lastAt?: string | null;
+};
 export interface CompassProps {
-  graph: SkillGraphData;
+  graph: { nodes:BranchNode[]; edges:SkillGraphData['edges'] };
+  branches?: {name:string; label:string; items:Prompt[]}[];
+  preferred?: string;
+  timeZone?:string;
   targets: Map<string, NodeOpenTarget>;
-  feed: ActivityItem[];
+  feed: Pick<ActivityItem,'id'|'title'|'cluster'>[];
   hideLearn?: boolean;
 }
-const status = {done:'Mastered', active:'Active', next:'Next', locked:'Locked'};
+const indiaStatus = {done:'Mastered', active:'Active', next:'Next', locked:'Locked'};
 const phases = {done:0,active:1,next:2,locked:3};
 const parent = [-1,0,1,2,2];
 const centre = [330,235];
@@ -24,7 +30,7 @@ const dust = [[345,57],[127,27],[305,93],[333,130],[74,31],[101,289],[38,401],[3
 
 // Prioritise live skills on the chart. Supplemental prompts remain selectable
 // in the branch. Paths are a visual index, prerequisites come from real edges.
-const topics = Object.entries(exercises).slice(0,10).map(([name,items]) => {
+const indiaTopics = Object.entries(exercises).slice(0,10).map(([name,items]) => {
   const all = name === 'Finance' ? [...exercises['M&A'], ...items] : items;
   return { name, items:[...all.filter(q=>q.id),...all.filter(q=>!q.id)] };
 });
@@ -35,11 +41,16 @@ function route(i: number, j: number) {
   return 'M330 235'+path;
 }
 
-export default function SkillCompass({ graph, targets, feed, hideLearn }: CompassProps) {
+export default function SkillCompass({ graph, targets, feed, hideLearn, branches, preferred, timeZone }: CompassProps) {
+  const status = branches ? {done:'Mastered',active:'In progress',next:'Next',locked:'Not started'} : indiaStatus;
+  const topics = branches ?? indiaTopics;
   const nodes = new Map(graph.nodes.map(n=>[n.id,n]));
   const skill = (q: Prompt) => q.id ? nodes.get(q.id) : undefined;
   const first = (i: number) => Math.max(0,topics[i].items.findIndex(q=>skill(q)?.s === 'active'));
-  const [focus,setFocus] = useState({i:0,j:first(0)});
+  const [focus,setFocus] = useState(() => {
+    const i = preferred ? Math.max(0,topics.findIndex(t=>t.items[0].id===preferred)) : 0;
+    return {i,j:first(i)};
+  });
   const [paused,pause] = useState(false);
   const [tip,hover] = useState<{i:number;j:number}|null>(null);
   const map = useRef<HTMLDivElement>(null);
@@ -48,8 +59,10 @@ export default function SkillCompass({ graph, targets, feed, hideLearn }: Compas
   const group = topics[i];
   const q = group.items[j];
   const node = skill(q);
-  const target = node && targets.get(node.id);
-  const related = group.items.map(skill).filter((n): n is SkillNodeData=>!!n);
+  const root = branches ? skill(group.items[0]) : undefined;
+  const tracked = root ?? node;
+  const target = tracked && targets.get(tracked.id);
+  const related = group.items.map(skill).filter((n): n is BranchNode=>!!n);
   const done = graph.nodes.filter(n=>n.s === 'done').length;
   const total = nodes.size;
   const selectedPath = j < 5 ? route(i,j) : null;
@@ -75,11 +88,12 @@ export default function SkillCompass({ graph, targets, feed, hideLearn }: Compas
   }
   const tipNode = tip && topics[tip.i].items[tip.j];
   const tipPosition = tip && positions[tip.i][tip.j+1];
-  const recent = node ? feed.filter(item=>item.cluster===node.cluster).slice(0,3) : [];
+  const recent = tracked ? feed.filter(item=>item.cluster===tracked.cluster).slice(0,3) : [];
   const brief = node && CLUSTER_TO_CASEBOOK_SLUG[node.cluster];
   const extra = graph.nodes.filter(n=>!topics.some(t=>t.items.some(p=>p.id===n.id)));
 
   return <section className={'mapchapter'+(paused?' motionPaused':'')} id="mapSection">
+    {branches && <span id="skill-map" aria-hidden className="block scroll-mt-28" />}
     <div className="sectitle"><h2>Skill constellation</h2>
       <div className="legend">{Object.values(status).map(s=><span key={s}>{s}</span>)}<span>Practice</span></div>
       <button id="mapMotion" type="button" aria-label={paused?'Resume map motion':'Pause map motion'}
@@ -119,7 +133,7 @@ export default function SkillCompass({ graph, targets, feed, hideLearn }: Compas
               aria-pressed={i===a} onClick={()=>go(a,first(a))}>{name}</button>
             {items.slice(0,5).map((item,b)=>{
               const n=skill(item);
-              const label=name+', '+(n?.lbl||item.title)+', '+(n?status[n.s]:'Practice');
+              const label=name+', '+(branches ? item.title : n?.lbl||item.title)+', '+(n?status[n.s]:'Practice');
               return <button key={item.title} className={'mapStar phase'+(n?phases[n.s]:4)}
                 type="button" aria-label={label} aria-controls="skilldetail" data-skill={a+'-'+b}
                 style={placement(positions[a][b+1])} tabIndex={(i===a?Math.min(j,4):first(a))===b?0:-1}
@@ -131,19 +145,26 @@ export default function SkillCompass({ graph, targets, feed, hideLearn }: Compas
           {tipPosition && tipNode && <div id="pointTip" aria-hidden style={{
             left:'clamp(0px, calc('+tipPosition[0]/6.6+'% - 100px), 100% - 200px)',
             bottom:(100-tipPosition[1]/4.7)+'%',marginBottom:16,width:200}}>
-            {skill(tipNode)?.lbl || tipNode.title} · {skill(tipNode)?status[skill(tipNode)!.s]:'Practice'}</div>}
+            {branches ? tipNode.title : skill(tipNode)?.lbl || tipNode.title} · {skill(tipNode)?status[skill(tipNode)!.s]:'Practice'}</div>}
         </div>
-        <p className="fine" id="mapHelp">Select a point to try a short question. Practice questions don’t change mastery.</p>
+        <p className="fine" id="mapHelp">{branches
+          ? 'To master a branch, average 80+ across at least two different scored questions. Practice here does not affect mastery.'
+          : "Select a point to try a short question. Practice questions don't change mastery."}</p>
       </div>
       <section id="skilldetail" ref={detail} aria-label="Selected skill">
-        <div className="branchInfo"><span className="kicker">{group.name}</span>
-          <span>{related.length ? related.filter(n=>n.s==='done').length+' of '+related.length+' mastered' : 'Practice'}</span></div>
-        <div aria-live="polite"><h3 id="topicName">{node?.lbl || q.title}</h3>
-          {node && <div className="fine">{status[node.s]}{node.best!=null?' · Best '+node.best+'/100':''}
+        <div className="branchInfo"><span className="kicker">{branches?.[i].label ?? group.name}</span>
+          <span>{root ? status[root.s] : related.length ? related.filter(n=>n.s==='done').length+' of '+related.length+' mastered' : 'Practice'}</span></div>
+        <div aria-live="polite"><h3 id="topicName">{branches ? q.title : node?.lbl || q.title}</h3>
+          {root && <div className="fine">
+            {root.average != null ? 'Average '+root.average+'/100 · ' : ''}
+            {root.practiced ?? 0} practiced · {root.attempts} scored
+            {root.lastAt && <> · Last practiced {new Date(root.lastAt).toLocaleDateString('en-US',{timeZone,month:'short',day:'numeric',year:'numeric'})}</>}
+          </div>}
+          {!root && node && <div className="fine">{status[node.s]}{node.best!=null?' · Best '+node.best+'/100':''}
             {node.attempts>0?' · '+node.attempts+(node.attempts===1?' attempt':' attempts'):''}</div>}
           <p>{q.idea}</p></div>
         <div className="miniPractice" key={q.title}>
-          <div className="miniTitle"><Pencil/><b>{node?.s==='locked'?'Preview question':'Try it'}</b></div>
+          <div className="miniTitle"><Pencil/><b>{!branches && node?.s==='locked'?'Preview question':'Try it'}</b></div>
           <p>{q.question}</p>
           <details><summary><span className="seeWork">Show answer</span><span className="hideWork">Hide answer</span><ChevronDown/></summary>
             <p>{q.answer}</p></details>

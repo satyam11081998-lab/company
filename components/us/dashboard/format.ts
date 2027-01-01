@@ -42,9 +42,9 @@ export function greetingFor(tz: string, now: Date = new Date()): string {
 export function relativeDay(iso: string, tz: string, now: Date = new Date()): string {
   const k = dayKey(iso, tz);
   const today = dayKey(now, tz);
-  const y = new Date(now.getTime() - 86400000);
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
   if (k === today) return 'Today';
-  if (k === dayKey(y, tz)) return 'Yesterday';
+  if (k === yesterday) return 'Yesterday';
   return new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric' }).format(new Date(iso));
 }
 
@@ -63,10 +63,12 @@ export function shortDate(iso: string | null | undefined, tz: string): string | 
 export function lastSevenDays(timestamps: string[], tz: string, now: Date = new Date()) {
   const practiced = new Set(timestamps.map((t) => dayKey(t, tz)));
   const out: { key: string; initial: string; name: string; practiced: boolean; isToday: boolean }[] = [];
+  const end = Date.parse(dayKey(now, tz));
+  const weekday = new Intl.DateTimeFormat('en-US', { timeZone:'UTC', weekday: 'long' });
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(now.getTime() - i * 86400000);
-    const key = dayKey(d, tz);
-    const name = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(d);
+    const d = new Date(end - i * 86400000);
+    const key = d.toISOString().slice(0,10);
+    const name = weekday.format(d);
     out.push({ key, initial: name.charAt(0), name, practiced: practiced.has(key), isToday: i === 0 });
   }
   return out;

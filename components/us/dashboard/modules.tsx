@@ -20,19 +20,14 @@ import {
   Target,
 } from 'lucide-react';
 import { IconChip, US_CARD, UsImage, usButton, type ChipTone } from '@/components/us/ui';
+import { dashHand } from '@/components/dashboard/hand-font';
 import { dailyLine } from '@/lib/us-market/quotes';
 import { photoForAdvice, photoForCase, skylineForDay } from '@/lib/us-market/assets';
 import type { UsDashboardModel, UsInProgress, UsTodayItem, UsTypeStat } from '@/lib/us-market/dashboard';
 import { lastSevenDays, relativeDay, shortDate } from '@/components/us/dashboard/format';
 import WeeklyChart from '@/components/us/dashboard/weekly-chart';
 
-/**
- * US dashboard modules (v3, 2026-09-27) — server components, each answering
- * ONE question. White cards, tinted icon chips, serif titles; photography
- * shows what today's items are ABOUT (lib/us-market/assets.ts: topic photos,
- * one skyline a day). No coloured side or top rules on any tile.
- */
-
+// The landing preview keeps its cards. Signed-in dashboard styles are scoped to .us-lines.
 const MODULE = US_CARD;
 
 function ModuleHeader({
@@ -99,18 +94,12 @@ function DoneChip() {
 
 /* ── Greeting, today's line and the day's skyline ──────────────────────── */
 
-/**
- * The skyline behind the greeting: one US city a day, faded into the page on
- * its left and bottom edges and washed pale at the top so the line of the day
- * reads cleanly over it. Rendered by the dashboard layout as the first child
- * of a full-width `relative isolate` wrapper so it can run to the right edge.
- */
 export function SkylineBanner({ dayKey }: { dayKey: string }) {
   const sky = skylineForDay(dayKey);
   const fadeX = 'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.35) 18%, #000 45%)';
   const fadeY = 'linear-gradient(to bottom, #000 0%, #000 52%, transparent 100%)';
   return (
-    <div aria-hidden className="pointer-events-none absolute right-0 top-0 -z-10 h-[220px] w-[92%] overflow-hidden sm:h-[280px] md:w-[64%] lg:h-[340px] lg:w-[58%]">
+    <div aria-hidden className="pointer-events-none absolute right-0 top-0 -z-10 h-full w-[46%] overflow-hidden">
       <div className="h-full w-full" style={{ WebkitMaskImage: fadeX, maskImage: fadeX }}>
         <div className="h-full w-full" style={{ WebkitMaskImage: fadeY, maskImage: fadeY }}>
           <UsImage
@@ -123,53 +112,52 @@ export function SkylineBanner({ dayKey }: { dayKey: string }) {
           />
         </div>
       </div>
-      {/* a soft pale pool behind the line of the day, so it reads on any sky */}
-      <div className="absolute right-0 top-0 h-[190px] w-[520px] max-w-full bg-[radial-gradient(closest-side_at_62%_42%,hsl(var(--background)/0.88),hsl(var(--background)/0.55)_55%,transparent)]" />
     </div>
   );
 }
 
-export function Greeting({
-  greeting,
-  firstName,
-  dateLabel,
-  dayKey,
-}: {
-  greeting: string;
-  firstName: string | null;
-  dateLabel: string;
-  dayKey: string;
-}) {
-  const line = dailyLine(dayKey);
+export function Greeting({ greeting, firstName }: { greeting: string; firstName: string | null }) {
   return (
-    <header className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,340px)] md:items-start">
+    <header className="india-welcome">
       <div>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{dateLabel}</p>
-        <h1 className="mt-3 font-display text-[34px] font-semibold leading-[1.08] tracking-[-0.015em] text-foreground sm:text-[42px] lg:text-[46px]">
-          {greeting}
-          {firstName ? <>, {firstName}</> : null}
-          <span className="text-primary">.</span>
+        <h1 className="serif text-foreground">
+          {greeting}{firstName ? <>, {firstName}</> : null}<span className="text-primary">.</span>
         </h1>
-        <p className="mt-3 text-[16px] text-muted-foreground sm:text-[17px]">Let&apos;s make progress toward your goals today.</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">Let&apos;s make progress toward your goals today.</p>
       </div>
-      <figure className="md:justify-self-end md:pt-2 md:text-right">
-        <blockquote className="font-display text-[19px] italic leading-snug text-foreground sm:text-[22px]">
-          <p>&ldquo;{line}&rdquo;</p>
-        </blockquote>
-        <figcaption className="sr-only">Today&apos;s line. A new one appears every day.</figcaption>
-        <span aria-hidden className="mt-4 block h-[2px] w-10 rounded-full bg-primary md:ml-auto" />
-      </figure>
     </header>
   );
 }
 
-/* ── Today's case: the primary module ─────────────────────────────────── */
+type Daily = { dateLabel: string; dayKey: string };
 
-export function TodayPractice({ item, className = '' }: { item: UsTodayItem | null; className?: string }) {
+function DailyLine({ dayKey }: { dayKey: string }) {
+  return (
+    <figure className={dashHand.variable + ' mt-5 max-w-[30rem] origin-left -rotate-[1.2deg]'}>
+      <blockquote className="text-[19px] leading-[1.3] text-[var(--ink-2)] sm:text-[20px]"
+        style={{ fontFamily: 'var(--font-dash-hand), "Segoe Print", cursive', fontWeight: 300 }}>
+        <span className="text-[var(--red)]">&ldquo;</span>{dailyLine(dayKey)}<span className="text-[var(--red)]">&rdquo;</span>
+      </blockquote>
+      <svg aria-hidden viewBox="0 0 220 12" preserveAspectRatio="none" className="mt-0.5 h-[9px] w-[min(60%,220px)] text-[var(--red)]">
+        <path d="M2 8 C 40 3, 80 10, 120 6 S 190 3, 218 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+      <figcaption className="sr-only">Today&apos;s line. A new one appears every day.</figcaption>
+    </figure>
+  );
+}
+
+function PracticeLabel({ daily }: { daily?: Daily }) {
+  return daily ? <>
+    <span className="chip red text-[10px] font-semibold uppercase tracking-[0.08em]">Today&apos;s practice</span>
+    <span className="text-[11.5px] text-muted-foreground">{daily.dateLabel}</span>
+  </> : <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">Today&apos;s practice</p>;
+}
+
+export function TodayPractice({ item, className = '', daily }: { item: UsTodayItem | null; className?: string; daily?: Daily }) {
   if (!item) {
     return (
       <section id="today" aria-labelledby="today-case-title" className={`${MODULE} flex scroll-mt-28 flex-col justify-center p-7 ${className}`}>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">Today&apos;s practice</p>
+        <div className="flex flex-wrap items-center gap-3"><PracticeLabel daily={daily} /></div>
         <h2 id="today-case-title" className="mt-4 font-display text-[26px] font-semibold leading-tight text-foreground">
           Today&apos;s case is on its way.
         </h2>
@@ -181,6 +169,7 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
             Browse cases <ArrowRight aria-hidden className="h-4 w-4" />
           </Link>
         </div>
+        {daily && <DailyLine dayKey={daily.dayKey} />}
       </section>
     );
   }
@@ -189,8 +178,13 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
     <section
       id="today"
       aria-labelledby="today-case-title"
-      className={`${MODULE} grid scroll-mt-28 grid-cols-1 overflow-hidden md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] ${className}`}
+      className={daily ? "scroll-mt-28 md:min-h-[318px]" : `${MODULE} grid scroll-mt-28 grid-cols-1 overflow-hidden md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] ${className}`}
     >
+      {daily ? (
+        <div aria-hidden className="dash-photo-hero pointer-events-none absolute inset-x-0 top-0 -z-10 h-[190px] md:inset-y-0 md:left-auto md:h-auto md:w-[52%] lg:w-[50%]">
+          <UsImage photo={photo} decorative priority sizes="(min-width: 768px) 50vw, 100vw" widths={[480, 720, 960]} className="dash-photo-img h-full w-full" />
+        </div>
+      ) : (
       <div className="relative m-2 mb-0 aspect-[16/9] overflow-hidden rounded-[12px] md:order-last md:m-2 md:ml-0 md:aspect-auto md:min-h-[320px]">
         <UsImage
           photo={photo}
@@ -205,9 +199,10 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
           <p className="mt-0.5 text-[11.5px] text-white/90">{item.typeLabel} · Case of the day</p>
         </div>
       </div>
-      <div className="flex flex-col p-6 sm:p-7">
+      )}
+      <div className={daily ? "us-focus-copy relative flex flex-col px-5 pb-6 pt-[164px] sm:px-7 md:max-w-[60%] md:py-7 lg:max-w-[56%] lg:pl-8" : "flex flex-col p-6 sm:p-7"}>
         <div className="flex flex-wrap items-center gap-2.5">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-primary">Today&apos;s practice</p>
+          <PracticeLabel daily={daily} />
           {item.done ? (
             <DoneChip />
           ) : (
@@ -218,12 +213,13 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
           {item.title}
         </h2>
         {item.blurb && <p className="mt-3 line-clamp-3 text-[14.5px] leading-relaxed text-muted-foreground">{item.blurb}</p>}
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        <div className="case-meta mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
           {item.minutes != null && (
             <span className="inline-flex items-center gap-1.5 text-foreground/80">
               <Clock aria-hidden className="h-4 w-4 text-muted-foreground" /> {item.minutes} min
             </span>
           )}
+          {daily && item.industry && <span>{item.industry}</span>}
           <Difficulty level={item.difficulty} />
           <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium text-foreground/80">{item.typeLabel}</span>
           {item.points != null && (
@@ -232,7 +228,7 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
             </span>
           )}
         </div>
-        <div className="mt-auto flex flex-wrap items-center gap-3 pt-7">
+        <div className="case-actions mt-auto flex flex-wrap items-center gap-3 pt-7">
           {item.done ? (
             item.done.submissionId ? (
               <Link href={`/results/${item.done.submissionId}`} className={usButton('primary', 'md')}>
@@ -249,6 +245,7 @@ export function TodayPractice({ item, className = '' }: { item: UsTodayItem | nu
             Browse cases
           </Link>
         </div>
+        {daily && <DailyLine dayKey={daily.dayKey} />}
       </div>
     </section>
   );

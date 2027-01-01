@@ -16,6 +16,7 @@ import type { UsCase } from './types';
 /* ── Inputs ─────────────────────────────────────────────────────────────── */
 
 export interface UsSubmissionRow {
+  firstAttempt?: boolean;
   id: string;
   case_id: string | null;
   score: number | null;
@@ -83,7 +84,7 @@ export interface UsNextAction {
 }
 
 export interface UsWeek {
-  start: string; // YYYY-MM-DD (Monday, UTC)
+  start: string; // YYYY-MM-DD (Monday, viewer calendar or UTC)
   label: string; // "Sep 22"
   cases: number;
   sizing: number;
@@ -121,7 +122,7 @@ export interface UsDashboardModel {
     recentDelta: number | null;
     /** Same, for market sizing; null under 10 scored sizing questions. */
     sizingDelta: number | null;
-    /** Case / sizing sessions submitted since Monday (UTC week, as the chart). */
+    /** Case / sizing sessions submitted since Monday (same calendar as the chart). */
     casesThisWeek: number;
     sizingThisWeek: number;
   };
@@ -229,6 +230,7 @@ export function buildUsDashboard(
   subsNewestFirst: UsSubmissionRow[],
   active: UsActiveAttemptRow[],
   now: Date = new Date(),
+  localDay?: (date: Date | string) => string,
 ): UsDashboardModel {
   const subs = subsNewestFirst;
   const caseSubs = subs.filter((s) => !isSizing(s));
@@ -250,8 +252,8 @@ export function buildUsDashboard(
   const recentDelta = deltaOf(scoredCases);
   const sizingDelta = deltaOf(scoredSizing);
 
-  // Weekly practice, last CHART_WEEKS weeks (Monday-start, UTC).
-  const thisMonday = mondayUtc(now);
+  // Weekly practice, last CHART_WEEKS weeks (Monday-start, viewer calendar or UTC).
+  const thisMonday = mondayUtc(localDay ? new Date(localDay(now)) : now);
   const weeks: UsWeek[] = [];
   for (let i = CHART_WEEKS - 1; i >= 0; i--) {
     const start = new Date(thisMonday);
@@ -260,7 +262,7 @@ export function buildUsDashboard(
   }
   const firstStart = new Date(weeks[0].start + 'T00:00:00Z').getTime();
   for (const s of subs) {
-    const t = new Date(s.created_at).getTime();
+    const t = Date.parse(localDay ? localDay(s.created_at) : s.created_at);
     if (Number.isNaN(t) || t < firstStart) continue;
     const idx = Math.min(CHART_WEEKS - 1, Math.floor((t - firstStart) / (7 * 86400000)));
     if (idx < 0) continue;
