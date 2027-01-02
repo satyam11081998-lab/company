@@ -8,11 +8,8 @@ import { NextResponse } from 'next/server';
 // @supabase/supabase-js service client. Vercel now bills this route on Fluid
 // Active CPU (14s per 12h, ~80ms a call), and most of that was the client:
 // loading the library on a cold start, then building auth + realtime clients
-// and reading a (non-existent) session on every insert. The requests are the
-// ones supabase-js sent for `.from(t).insert(rows)` — same URL and `columns`
-// list, same service-role apikey/Authorization headers, same Content-Profile —
-// so the rows written are identical. Failures are still swallowed and the
-// response is still `{ ok: true }`, exactly as before.
+// and reading a (non-existent) session on every insert. Keep the two tables
+// independent. Only retry when we can deduplicate a lost acknowledgement.
 export const runtime = 'edge';
 export const preferredRegion = 'bom1';
 export const dynamic = 'force-dynamic';
@@ -56,15 +53,13 @@ interface CleanActionEvent {
 }
 
 const s = (v: unknown, max: number): string | null =>
-  typeof v === 'string' && v.length ? v.slice(0, max) : null;
+  typeof v === 'string' && v.length ? v.slice(0, max).replace(/\0/g, '') || null : null;
 
-/**
- * The request supabase-js makes for `.from(table).insert(rows)` with a
- * service-role client: POST /rest/v1/<table>?columns="a","b",… with the key as
- * both apikey and Bearer token. Errors are swallowed, as supabase-js did (it
- * returned `{ error }` instead of throwing), so one failed table never stops
- * the other or changes the response.
- */
+const userId = (v: unknown) => typeof v === 'string' &&
+  /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v) ? v : null;
+
+// Use the unique ingest_id indexes from 0089. A failure in one table is
+// reported independently and never changes the visitor response.
 async function insertRows(
   supabaseUrl: string,
   serviceKey: string,
@@ -73,21 +68,46 @@ async function insertRows(
 ): Promise<void> {
   try {
     const endpoint = new URL(`rest/v1/${table}`, supabaseUrl.endsWith('/') ? supabaseUrl : `${supabaseUrl}/`);
-    const columns = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
-    if (columns.length) endpoint.searchParams.set('columns', columns.map((c) => `"${c}"`).join(','));
-    const res = await fetch(endpoint.toString(), {
-      method: 'POST',
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        'Content-Type': 'application/json',
-        'Content-Profile': 'public',
-      },
-      body: JSON.stringify(rows),
-    });
-    // Drain the (empty) body so the connection is released.
-    await res.text().catch(() => '');
-    if (!res.ok) await reportServerIncident('/api/track','POST','partial','Insert ' + table,{status:res.status});
+    endpoint.searchParams.set('on_conflict', 'ingest_id');
+    // Never trust an incoming deduplication key. Reuse these exact bytes on retry.
+    const body = JSON.stringify(rows.map(row => ({ ...row, ingest_id: crypto.randomUUID() })));
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const operation = 'Insert ' + table + ' | attempt ' + attempt;
+      let res: Response;
+      try {
+        res = await fetch(endpoint.toString(), {
+          method: 'POST',
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            'Content-Type': 'application/json',
+            'Content-Profile': 'public',
+            Prefer: 'resolution=ignore-duplicates,return=minimal',
+          },
+          body,
+          signal: AbortSignal.timeout(3000),
+        });
+      } catch (error) {
+        if (attempt === 1) {
+          await new Promise(resolve => setTimeout(resolve, 150));
+          continue;
+        }
+        await reportServerIncident('/api/track','POST','partial',operation + ' | transport',error);
+        return;
+      }
+      if (res.ok) {
+        await res.text().catch(() => '');
+        return;
+      }
+      const detail = await res.json().catch(() => null);
+      if (attempt === 1 && [408, 500, 502, 503, 504].includes(res.status)) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        continue;
+      }
+      const code = typeof detail?.code === 'string' ? detail.code : undefined;
+      await reportServerIncident('/api/track','POST','partial',operation,{ status: res.status, code });
+      return;
+    }
   } catch (error) {
     await reportServerIncident('/api/track','POST','partial','Insert ' + table,error);
   }
@@ -119,13 +139,14 @@ async function servePOST(req: Request): Promise<Response> {
     const actionEvents: CleanActionEvent[] = [];
 
     for (const e of raw.slice(0, 20)) {
+      if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
       if (e.kind === 'action') {
         // Action event → user_actions table
         const actionName = s(e.action, 128);
         if (!actionName) continue; // skip actions without a name
         actionEvents.push({
           session_id: s(e.sid, 64) ?? 'anon',
-          user_id: s(e.uid, 64),
+          user_id: userId(e.uid),
           path: s(e.path, 512) ?? '/',
           action: actionName,
           category: s(e.category, 64),
@@ -137,7 +158,7 @@ async function servePOST(req: Request): Promise<Response> {
         // Page event (view/leave) → page_events table (unchanged)
         pageEvents.push({
           session_id: s(e.sid, 64) ?? 'anon',
-          user_id: s(e.uid, 64),
+          user_id: userId(e.uid),
           kind: e.kind === 'leave' ? 'leave' : 'view',
           path: s(e.path, 512) ?? '/',
           referrer: s(e.ref, 512),
@@ -154,7 +175,10 @@ async function servePOST(req: Request): Promise<Response> {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     // supabase-js threw here when either was missing → the catch below.
-    if (!url || !key) return NextResponse.json({ ok: false });
+    if (!url || !key) {
+      await reportServerIncident('/api/track','POST','partial','Missing analytics configuration');
+      return NextResponse.json({ ok: false });
+    }
 
     // Insert page events (view/leave) and action events. Independent tables,
     // so the two writes run side by side.

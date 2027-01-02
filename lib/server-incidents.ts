@@ -12,15 +12,19 @@ export function atFailure<T extends Response>(response: T, line: number, cause?:
 
 function diagnosis(cause: unknown) {
   const e = cause as { code?: unknown; message?: unknown; statusCode?: unknown; status?: unknown; error?: {code?: unknown} } | undefined;
-  const raw = [e?.code, e?.error?.code, e?.message, typeof cause === 'string' ? cause : ''].join(' ').slice(0,4096);
-  const code = raw.match(/\b(?:PGRST\d{3}|42P01|42501|42703|23505|23503|insufficient_quota|credit_balance_exhausted|rate_limit_exceeded|BAD_REQUEST_ERROR|SERVER_ERROR|GATEWAY_ERROR|ECONNRESET|ETIMEDOUT|ENOTFOUND)\b/i)?.[0];
+  const nested = (cause as {cause?: {code?: unknown}} | null)?.cause?.code;
+  const raw = [e?.code, e?.error?.code, nested, e?.message, typeof cause === 'string' ? cause : ''].join(' ').slice(0,4096);
+  const code = raw.match(/\b(?:PGRST\d{3}|42P01|42501|42703|23505|23503|23514|22P02|22P05|57014|insufficient_quota|credit_balance_exhausted|rate_limit_exceeded|BAD_REQUEST_ERROR|SERVER_ERROR|GATEWAY_ERROR|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)\b/i)?.[0];
   const status = e?.statusCode ?? e?.status;
   const upstream = typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599 ? 'upstream HTTP ' + status : '';
   const kind = cause instanceof Error && /^(?:Error|TypeError|SyntaxError|RangeError|AbortError|TimeoutError|PostgrestError|AuthApiError|ReferenceError)$/.test(cause.name)
     ? cause.name : 'Service failure';
   const action = /PGRST20[45]|42P01|42703/i.test(raw) ? 'Check Supabase migrations and schema cache.'
     : /insufficient_quota|credit_balance_exhausted/i.test(raw) ? 'Check provider credits and fallback capacity.'
-    : /timeout|ETIMEDOUT/i.test(raw) ? 'Check upstream latency and request deadlines.'
+    : kind === 'TimeoutError' || /timeout|ETIMEDOUT|57014/i.test(raw) ? 'Check upstream latency and request deadlines.'
+    : /ECONNRESET|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR_SOCKET/i.test(raw) ? 'Check connectivity and DNS between the route and upstream.'
+    : /23503/i.test(raw) ? 'Check for missing foreign key references.'
+    : /22P02|22P05|23514/i.test(raw) ? 'Check input types, encoding and column constraints.'
     : /23505/i.test(raw) ? 'Check concurrent writes and idempotency.'
     : /42501/i.test(raw) ? 'Check database permissions for this operation.'
     : '';
@@ -59,7 +63,9 @@ export async function reportServerIncident(
       new Date(now).toISOString() + ' | ' + item.count + ' occurrence(s) in 5 min',
       method + ' ' + route + ' | ' + status, file + ' | ' + operation,
       detail, reference, ...frames,
-      action || (payment ? 'Reconcile Razorpay capture, plan access and payment ledger before retrying.' : 'Search Vercel logs for this reference and inspect the failing handler.'),
+      action || (payment ? 'Reconcile Razorpay capture, plan access and payment ledger before retrying.'
+        : route === '/api/track' ? 'Compare edge and Supabase logs at this time. Check for a committed batch before replaying.'
+        : 'Search Vercel logs for this reference and inspect the failing handler.'),
     ].filter(Boolean).join('\n');
     item.result = notifyAdmin(alert.slice(0,3900), 'errors').catch(() => false);
     return await item.result;

@@ -145,7 +145,7 @@ async function servePOST(req: Request) {
     return atFailure(NextResponse.json(
       { error: 'Something went wrong. Please try again in a moment.' },
       { status: 500 },
-    ), 144, err);
+    ), 145, err);
   }
 }
 

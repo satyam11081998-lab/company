@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { reportFault } from '@/lib/user-errors';
+import { pageContext } from '@/lib/incident-types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 
@@ -15,7 +16,7 @@ export default function ErrorBoundary({
   useEffect(() => {
     let active = true;
     setNotified(false);
-    void reportFault('page').then(ok => { if (active) setNotified(ok); });
+    void reportFault('page', undefined, false, pageContext(error, 'boundary')).then(ok => { if (active) setNotified(ok); });
     return () => { active = false; };
   }, [error]);
   return (

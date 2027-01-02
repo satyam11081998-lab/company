@@ -82,7 +82,7 @@ async function servePOST(req: Request) {
     context: safeContext,
   });
 
-  if (error) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 80, error);
+  if (error) return atFailure(NextResponse.json({ error: 'Something went wrong. Please try again in a moment.' }, { status: 500 }), 85, error);
 
   // Best-effort alert to the dedicated feedback chat (falls back to admin chat).
   // Never fail or delay a saved report if Telegram is unreachable.

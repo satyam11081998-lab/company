@@ -2,12 +2,14 @@ import { areaFor, type Area, type Fault, type BrowserContext } from './incident-
 
 export const retry = 'Something went wrong. Please try again in a moment.';
 export const reported = "Something went wrong. We've notified the team. Please try again in a moment.";
-const pending = new Map<Area, { until: number; result: Promise<boolean> }>();
+const pending = new Map<string, { until: number; result: Promise<boolean> }>();
 
 export function reportFault(kind: Fault, area?: Area, acknowledged = false, context?: BrowserContext): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   const section = area || areaFor(window.location.pathname);
-  const recent = pending.get(section);
+  const advisory = kind === 'network' || (kind === 'page' && context?.trap === 'window' && context.signal === 'resize loop');
+  const key = section + (advisory ? '.warning' : '');
+  const recent = pending.get(key);
   if (!acknowledged && recent && recent.until > Date.now()) return recent.result;
   const result = acknowledged ? Promise.resolve(true) : (async () => {
     try {
@@ -19,7 +21,7 @@ export function reportFault(kind: Fault, area?: Area, acknowledged = false, cont
       return res.ok && (await res.json()).notified === true;
     } catch { return false; }
   })();
-  pending.set(section, { result, until: Date.now() + 10000 });
+  pending.set(key, { result, until: Date.now() + 10000 });
   return result;
 }
 

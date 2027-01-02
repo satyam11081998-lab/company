@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { notifyAdmin } from '@/lib/telegram';
+import { withIncident } from '@/lib/server-incidents';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,7 @@ function throttled(key: string): boolean {
  * client insert into `public.feedback`; this endpoint only forwards it to the
  * dedicated feedback Telegram chat after verifying the signed-in user.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const origin = req.headers.get('origin');
   if (origin && origin !== new URL(req.url).origin) {
     return NextResponse.json({ ok: false }, { status: 403 });
@@ -64,3 +65,5 @@ export async function POST(req: Request) {
   );
   return NextResponse.json({ ok: true, notified });
 }
+
+export const POST = withIncident('/api/feedback/rating', 'POST', servePOST);

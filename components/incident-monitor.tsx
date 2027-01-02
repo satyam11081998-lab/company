@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { screenFor, type BrowserContext } from '@/lib/incident-types';
+import { pageContext, screenFor, type BrowserContext } from '@/lib/incident-types';
 import { reportFault } from '@/lib/user-errors';
 
 function watched(input: RequestInfo | URL, init?: RequestInit): BrowserContext['signal'] | false {
@@ -24,11 +24,11 @@ export default function IncidentMonitor() {
   useEffect(() => {
     const crash = (event: ErrorEvent | PromiseRejectionEvent) => {
       const reason = 'reason' in event ? event.reason : event.error;
-      if (reason?.name === 'AbortError' || reason?.digest?.startsWith?.('NEXT_REDIRECT')) return;
-      const signal = reason instanceof TypeError ? 'TypeError' : reason instanceof ReferenceError ? 'ReferenceError'
-        : reason instanceof SyntaxError ? 'SyntaxError' : reason instanceof RangeError ? 'RangeError'
-        : 'reason' in event ? 'unhandled rejection' : 'page error';
-      void reportFault('page', undefined, false, { screen: screenFor(location.pathname), signal });
+      try {
+        if (reason?.name === 'AbortError' || reason?.digest?.startsWith?.('NEXT_REDIRECT')) return;
+      } catch { /* A rejected promise can carry an arbitrary object. */ }
+      const context = 'reason' in event ? pageContext(reason, 'promise') : pageContext(reason, 'window', event);
+      void reportFault('page', undefined, false, context);
     };
     window.addEventListener('error', crash);
     window.addEventListener('unhandledrejection', crash);

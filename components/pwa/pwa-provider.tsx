@@ -45,7 +45,8 @@ export default function PwaProvider() {
     if (!('serviceWorker' in navigator)) return;
     if (process.env.NODE_ENV !== 'production') return;
     const onLoad = () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      // Even reading serviceWorker can throw SecurityError in a restricted tab.
+      try { void navigator.serviceWorker.register('/sw.js').catch(() => {}); } catch { /* Optional. */ }
     };
     if (document.readyState === 'complete') onLoad();
     else {

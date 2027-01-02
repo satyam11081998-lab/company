@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createServiceClient } from '@/lib/crm/server/svc';
 import { notifyAdmin } from '@/lib/telegram';
+import { withIncident } from '@/lib/server-incidents';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,7 @@ function atom(v: unknown): string | null {
  * Always fail-safe and privacy-preserving: never stores user identity, never
  * forwards emails/URLs/OTPs/phones/payment IDs, and tolerates missing migration.
  */
-export async function POST(req: Request) {
+async function servePOST(req: Request) {
   const origin = req.headers.get('origin');
   if (origin && origin !== new URL(req.url).origin) {
     return NextResponse.json({ ok: false }, { status: 403 });
@@ -135,3 +136,5 @@ export async function POST(req: Request) {
   }
   return NextResponse.json({ ok: true, notified });
 }
+
+export const POST = withIncident('/api/iris/event', 'POST', servePOST);

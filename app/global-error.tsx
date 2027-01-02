@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { reportFault } from '@/lib/user-errors';
+import { pageContext } from '@/lib/incident-types';
 import { Button } from '@/components/ui/button';
 
 export default function GlobalError({
@@ -14,7 +15,7 @@ export default function GlobalError({
   useEffect(() => {
     let active = true;
     setNotified(false);
-    void reportFault('page').then(ok => { if (active) setNotified(ok); });
+    void reportFault('page', undefined, false, pageContext(error, 'global boundary')).then(ok => { if (active) setNotified(ok); });
     return () => { active = false; };
   }, [error]);
   return (

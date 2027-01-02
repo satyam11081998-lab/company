@@ -24,8 +24,8 @@ export default function PageTracker() {
   // Resolve the signed-in user id once (reads the local session, no network).
   useEffect(() => {
     let alive = true;
-    createClient()
-      .auth.getSession()
+    Promise.resolve()
+      .then(() => createClient().auth.getSession())
       .then(({ data }) => {
         if (alive) uidRef.current = data.session?.user?.id ?? null;
       })

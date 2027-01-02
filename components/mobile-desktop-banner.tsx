@@ -35,15 +35,18 @@ export default function MobileDesktopBanner() {
       /* no cookie access: fall through to the India behaviour */
     }
     // Only show if not previously dismissed this session
-    if (!sessionStorage.getItem('desktop-banner-dismissed')) {
-      setVisible(true);
+    try {
+      setVisible(!sessionStorage.getItem('desktop-banner-dismissed'));
+    } catch {
+      // Sandboxed and privacy-restricted tabs can throw on storage access.
+      setVisible(false);
     }
   }, [pathname]);
 
   if (!visible) return null;
 
   const dismiss = () => {
-    sessionStorage.setItem('desktop-banner-dismissed', '1');
+    try { sessionStorage.setItem('desktop-banner-dismissed', '1'); } catch { /* Tab only. */ }
     setVisible(false);
   };
 
